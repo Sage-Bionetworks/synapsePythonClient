@@ -596,12 +596,6 @@ class TestJSONSchema:
         with pytest.raises(ValueError, match="semantic version"):
             JSONSchema.from_uri(uri)
 
-    def test_check_semantic_version_static(self) -> None:
-        # GIVEN the JSONSchema class
-        # WHEN I check a valid semantic version without an instance
-        # THEN no exception should be raised
-        JSONSchema._check_semantic_version("1.0.0")
-
     def test_check_semantic_version_valid(self) -> None:
         # GIVEN a JSONSchema
         schema = JSONSchema(name=SCHEMA_NAME, organization_name=ORG_NAME)
