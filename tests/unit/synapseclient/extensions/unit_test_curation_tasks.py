@@ -890,8 +890,8 @@ class _SynapseMocks:
         """What a synchronize without errors does to the table: nothing to track."""
 
     def _assert_nothing_deleted_and_no_file_left(self) -> None:
-        """No task or RecordSet was deleted or stored outside the creator (FR-027),
-        and no temporary file or folder is left (SC-007)."""
+        """No task or RecordSet was deleted or stored outside the creator,
+        and no temporary file or folder is left."""
         for call in self.forbidden:
             call.assert_not_called()
         assert list(self.temp.iterdir()) == []
@@ -1924,7 +1924,7 @@ class TestApplyNewTasks(_SynapseMocks):
         # WHEN I apply it
         (outcome,) = await self._apply(row)
 
-        # THEN the creator is given R13's arguments
+        # THEN the creator is given the row's settings and the planned column order
         self.create_task.assert_awaited_once_with(
             folder_id="syn112",
             record_set_name="Lab A biospecimens",
@@ -1967,7 +1967,8 @@ class TestApplyNewTasks(_SynapseMocks):
         self._assert_nothing_deleted_and_no_file_left()
 
     async def test_import_is_typed_from_the_schema(self, tmp_path: Path) -> None:
-        # GIVEN a schema whose properties have every shape R29 names, and others
+        # GIVEN a schema whose properties cover every JSON type, plus unions, references
+        # and an untyped property
         self.schema_body = {
             "properties": {
                 "specimenID": {"type": "string"},
@@ -2969,7 +2970,7 @@ class TestRowComparison:
     def test_synapse_blank(self, kind: str, cell: str, blank: bool) -> None:
         # GIVEN a cell as the RecordSet CSV gives it
         # WHEN it is judged
-        # THEN empty, null and an array of empty strings are blank (R11)
+        # THEN empty, null and an array of empty strings are blank
         assert curation_tasks._is_blank_synapse_cell(cell, kind) is blank
 
     def test_rows_are_matched_on_key_columns(self) -> None:

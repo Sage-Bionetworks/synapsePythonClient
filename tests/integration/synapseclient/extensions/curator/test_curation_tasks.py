@@ -1,9 +1,8 @@
 """Integration tests for planning and applying a curation task manifest.
 
-The tests in `TestCurationTasks` run in order and build on each other, as the
-scenarios of `specs/001-bulk-curation-tasks/quickstart.md` do: two tasks are created,
-rerun, given new and differing rows, overwritten, replaced by a third task that
-archives the first, and blocked by an attached grid session. A full run creates three
+The tests in `TestCurationTasks` run in order and build on each other: two tasks
+are created, rerun, given new and differing rows, overwritten, replaced by a third
+task that archives the first, and blocked by an attached grid session. A full run creates three
 curation tasks and their RecordSets, one team, one schema organization with one
 schema, and one attached grid session.
 """

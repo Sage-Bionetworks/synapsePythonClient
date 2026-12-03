@@ -1,6 +1,6 @@
-# How to Create and Fill Curation Tasks in Bulk
+# Create and fill curation tasks in bulk
 
-This guide is for **curation administrators** who run a hub with several contributing groups. It shows you how to create a record-based curation task for each group, **fill each task with that group's records**, and load later revisions of those records safely. One manifest file feeds  `synapse curate plan` and `synapse curate apply`, plus the matching Python functions.
+This guide is for **biomedical data managers** coordinating a hub with several contributing groups. It shows you how to create a record-based curation task for each group—"Complete this data landscape," for example—**fill each task with that group's records,** and load later revisions of those records safely. One manifest file feeds  `synapse curate plan` and `synapse curate apply`, plus the matching Python functions.
 
 If you're setting up a single task, see [How to Set Up Metadata Curation Workflows](metadata_curation.md) instead. If you're a contributor filling in a task, see [How to Enter and Update Metadata for a Record-Based Curation Task](metadata_contribution.md).
 
@@ -8,7 +8,7 @@ If you're setting up a single task, see [How to Set Up Metadata Curation Workflo
 
 By following this guide, you will:
 
-- Describe every group's task in one manifest CSV
+- Describe every group's task in one manifest (CSV)
 - Preview what a run would do with `synapse curate plan`
 - Create and fill the tasks with `synapse curate apply`
 - Rerun the manifest when a group sends a revised file, with or without `--overwrite`
@@ -79,17 +79,11 @@ A schema property missing from the file still becomes a column in a new task's t
 synapse curate plan manifest.csv
 ```
 
-`plan` reads the manifest, the input files and Synapse, and changes nothing. It prints one line per task:
+`plan` reads the manifest, the input files and Synapse, and **changes nothing**. It prints one line per task that _would_ have happened. (See [What blocks a task](#what-blocks-a-task).)
 
-- **`create`**: no task of that name exists in the project, so one would be created.
-- **`exists`**: the task exists and would be filled. Settings that differ from the manifest are listed under the table.
-- **`blocked`**: nothing would be written to this task. The reason is listed under the table. See [What blocks a task](#what-blocks-a-task).
+`plan` **does not report validation problems**. Synapse validates rows only once they are loaded into the task's table, so those appear when you `apply`.
 
-For each task the plan counts the rows to add, the rows unchanged, the rows that differ from Synapse, and the rows in Synapse that are absent from the file. It also lists the old tasks it would archive. Problems name their task, file, line, key and column where they apply.
-
-`plan` does not report validation problems. Synapse validates rows only once they are loaded into the task's table, so those appear when you apply.
-
-To plan only some tasks, name them:
+To plan only _some_ tasks, name them:
 
 ```bash
 synapse curate plan manifest.csv --task lab_b
@@ -103,7 +97,7 @@ synapse curate plan manifest.csv --task lab_b
 synapse curate apply manifest.csv
 ```
 
-`apply` does what `plan` describes for the same manifest, options and Synapse state, without asking for confirmation. For each task to create, it:
+`apply` does what `plan` describes, without asking for confirmation. For each task to create, it:
 
 1. creates the table in the named folder, bound to the schema, with the named key columns. The table shows the key columns first, then the other columns in the input file's order, then any schema properties the file lacks.
 2. creates the task, assigned to the named team, with the instructions and authorization mode.
@@ -137,18 +131,16 @@ synapse curate plan manifest.csv
 synapse curate apply manifest.csv
 ```
 
-A rerun never creates a second task with the same name in a project. It matches each file row to a table row on the key columns. For a task that already exists, those are the table's own key columns, even when the manifest names different ones; the plan lists the difference and the task is not blocked.
+**A rerun never creates a second task with the same name in a project.** It matches each file row to a table row on the key columns. For a task that already exists, those are the table's own key columns, even when the manifest names different ones; the plan lists the difference and the task is not blocked.
 
 - A row whose key is not in the table is added.
 - A row that matches the table is left as it is.
-- A row that **differs**, because a non-blank cell in the file holds a different value from Synapse, is left unchanged. The plan lists it with its differing columns. This protects edits contributors made in Curator.
-- A row in the table whose key is not in the file stays in place, and the plan counts it.
+- A row that **differs**, _because a non-blank cell in the file holds a different value from Synapse_, is left unchanged. The plan lists it with its differing columns. This protects edits from contributors made in Curator.
+- A row in the table whose key is not in the file stays in place.
 
-Running `apply` a second time with no changes anywhere leaves Synapse unchanged.
+A task's instructions, assignee, authorization mode and key columns are set _only when the task is created._. If an `apply` is interrupted, it's safe to run it again.
 
-A task's instructions, assignee, authorization mode and key columns are set only when the task is created. If they differ from the manifest on a task that exists, the plan lists them and the task keeps its values. A schema property in the file that an existing table lacks is not loaded, and the plan notes it.
-
-If an `apply` is interrupted, run it again: it finishes the remaining work without duplicating what was done. If it stopped after a task's table was stored but before the task was, the rerun blocks that task and names the table; remove or rename that table yourself, then rerun.
+If it stopped after a task's table was stored but before the task was, the rerun blocks that task and names the table. Remove or rename that table yourself, then rerun.
 
 ### Overwrite differing rows
 

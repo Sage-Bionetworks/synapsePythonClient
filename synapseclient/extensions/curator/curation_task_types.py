@@ -33,7 +33,6 @@ _REQUIRED_COLUMNS = (
     "path",
 )
 _OPTIONAL_COLUMNS = ("record_set_name", "leave_out_columns", "archive")
-_LIST_COLUMNS = ("upsert_keys", "leave_out_columns", "archive")
 _ALL_COLUMNS = frozenset(_REQUIRED_COLUMNS + _OPTIONAL_COLUMNS)
 
 

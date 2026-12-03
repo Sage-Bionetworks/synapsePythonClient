@@ -107,8 +107,8 @@ def _load_input_file(
 ) -> _InputFile:
     """Read a row's input file and find what in it blocks the task.
 
-    Left-out columns are dropped. A column outside the schema blocks the task (FR-016),
-    as do a key column the file lacks and blank or duplicate key values (FR-017). Key
+    Left-out columns are dropped. A column outside the schema blocks the task,
+    as do a key column the file lacks and blank or duplicate key values. Key
     columns outside the schema are left to the schema check. A file with no header is
     empty and has nothing to judge.
 
@@ -491,7 +491,7 @@ async def _check_team(
 def _new_table_columns(
     key_columns: list[str], file_columns: list[str], schema_properties: list[str] | None
 ) -> list[str]:
-    """A new table's columns in FR-008's order.
+    """A new table's columns, in order.
 
     The key columns, then the file's other schema properties in file order, then the
     schema properties the file lacks in schema order. Without a schema, the file's
@@ -618,7 +618,7 @@ def _property_types(schema_body: dict[str, Any]) -> dict[str, str]:
 
 
 def _comparable(cell: str, kind: str | None) -> Hashable:
-    """A cell's value for comparison, typed by its property's JSON type (R11).
+    """A cell's value for comparison, typed by its property's JSON type.
 
     `integer` and `number` cells become numbers and `boolean` cells `true` or
     `false` in any case become booleans, both ignoring surrounding whitespace. An
@@ -652,7 +652,7 @@ def _comparable(cell: str, kind: str | None) -> Hashable:
 
 def _is_blank_synapse_cell(cell: str, kind: str | None) -> bool:
     """Whether a RecordSet CSV cell is blank: empty, the text `null`, or, for an
-    `array` property, a JSON list holding only empty strings (R11)."""
+    `array` property, a JSON list holding only empty strings."""
     if cell in ("", "null"):
         return True
     if kind != "array":
@@ -700,7 +700,7 @@ def _match_rows(
     key_columns: list[str],
     types: dict[str, str],
 ) -> _RowMatch:
-    """Match a file's rows to a table's on `key_columns` (FR-012 to FR-015).
+    """Match a file's rows to a table's on `key_columns`.
 
     Keys and cells compare by `_cells_equal`'s typing, so `01` in a file matches `1`
     in an integer key column. A file row whose key the table lacks is to add. One
@@ -814,7 +814,7 @@ async def _attached_session(
 ) -> tuple[Any, str | None]:
     """Read an existing task's state and the grid session its status names.
 
-    The session is confirmed with one read of it, the only call made on it (R19): a
+    The session is confirmed with one read of it, the only call made on it: a
     404 means it is gone. Any other error, on either read, is a problem.
 
     Returns:
@@ -863,9 +863,9 @@ async def _plan_existing_task(
     """Plan a row whose task exists, against the task's table as it stands.
 
     The task must be record-based and not canceled, and its table bound to the
-    row's schema in the row's folder (FR-011). Rows are matched on the table's own
-    keys and loaded under its own header (R25). A task marked complete, or with a
-    live attached grid session, blocks only when rows would be written (FR-018).
+    row's schema in the row's folder. Rows are matched on the table's own
+    keys and loaded under its own header. A task marked complete, or with a
+    live attached grid session, blocks only when rows would be written.
     Settings that differ from the row are listed, never changed.
 
     Returns:
@@ -1328,7 +1328,7 @@ async def _wait_for_import(
     types: dict[str, str],
     synapse_client: Synapse,
 ) -> None:
-    """Wait until a session holds the rows imported into it (research R12).
+    """Wait until a session holds the rows imported into it.
 
     Synapse applies an import to the session a moment after the import job
     returns, and a push before then leaves the rows out. The connected session is
@@ -1365,8 +1365,7 @@ async def _fill_table(
     types: dict[str, str],
     synapse_client: Synapse,
 ) -> None:
-    """Write rows to the outcome's table through a grid session of its own
-    (research R12).
+    """Write rows to the outcome's table through a grid session of its own.
 
     The rows go to a temporary CSV under the table's header, every cell quoted and
     a missing cell written as `""`. A new session on the RecordSet imports it,
@@ -1420,14 +1419,14 @@ async def _fill_table(
 async def _read_table(
     record_set_id: str, synapse_client: Synapse, with_report: bool = False
 ) -> _Table:
-    """Read a table without a grid session (research R10): download its RecordSet to
+    """Read a table without a grid session: download its RecordSet to
     a temporary folder, removed before returning, and read the CSV.
 
     Arguments:
         record_set_id: The table's RecordSet.
         synapse_client: The client.
         with_report: Also download the RecordSet's validation report, when it has
-            one (research R12).
+            one.
 
     Returns:
         The table's header, records, upsert keys and folder, and its validation
@@ -1512,8 +1511,7 @@ def _report_covers(table: _Table) -> bool:
 
 async def _read_written_table(record_set_id: str, synapse_client: Synapse) -> _Table:
     """Read a table just written, with its validation report, reading again while
-    the report does not cover the table, until `_REPORT_WAIT_SECONDS` have passed
-    (research R12)."""
+    the report does not cover the table, until `_REPORT_WAIT_SECONDS` have passed."""
     deadline = time.monotonic() + _REPORT_WAIT_SECONDS
     while True:
         table = await _read_table(record_set_id, synapse_client, with_report=True)
@@ -1546,7 +1544,7 @@ def _validation_problems(
     types: dict[str, str],
 ) -> list[CurationProblem]:
     """The invalid rows of a table's validation report as non-blocking validation
-    problems (research R12).
+    problems.
 
     A row is named by its key values, and by its input file and line when a written
     row has that key. Its message is Synapse's messages joined. Rows the report does
@@ -1612,7 +1610,7 @@ def _check_read_back(
     holder: str | None = None,
 ) -> list[str]:
     """Check the table read back after a write holds every row written, and every
-    overwritten cell the value written (FR-019).
+    overwritten cell the value written.
 
     Keys and cells compare by `_cells_equal`'s typing. `holder` names what was
     read in the messages; the outcome's table by default.
@@ -1694,7 +1692,7 @@ async def _write_rows(
 async def _apply_new_task(
     plan: TaskPlan, writes: list[_RowWrite], lookups: _RunLookups
 ) -> TaskOutcome:
-    """Create a planned task with research R13's arguments, remove the template CSV
+    """Create a planned task from its row and plan, remove the template CSV
     the creator leaves, then fill the task when the file has rows."""
     row = plan.row
     outcome = TaskOutcome(plan=plan, result=TaskResult.CREATED)
@@ -1744,8 +1742,8 @@ async def _apply_task(
 
     A blocked plan writes nothing. A task that exists gets its rows to add and,
     when overwriting, its merged differing rows; with nothing to write, no session
-    is opened and the task is unchanged, so a table is never replaced or emptied
-    (FR-010, SC-002). Any error while carrying a plan out fails that task and is
+    is opened and the task is unchanged, so a table is never replaced or emptied.
+    Any error while carrying a plan out fails that task and is
     recorded on its outcome; none is raised.
     """
     plan, writes = await _plan_task(row, lookups, overwrite)
@@ -1777,7 +1775,7 @@ _ARCHIVING_RESULTS = (TaskResult.CREATED, TaskResult.UPDATED, TaskResult.UNCHANG
 
 
 async def _archive_old_tasks(outcome: TaskOutcome, synapse_client: Synapse) -> None:
-    """Archive the old tasks a row names, once its own task is in place (FR-026).
+    """Archive the old tasks a row names, once its own task is in place.
 
     Only entries planned as `ARCHIVE` are archived, by setting the old task's state
     to `CANCELED`, and only when the row's result is created, updated or unchanged;
