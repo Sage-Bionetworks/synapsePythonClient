@@ -1275,7 +1275,7 @@ class JSONSchema(JSONSchemaProtocol):
             ```
         """
         uri_parts = uri.split("-")
-        if len(uri_parts) > 3 or len(uri_parts) < 2:
+        if len(uri_parts) > 3 or len(uri_parts) < 2 or not all(uri_parts[:2]):
             msg = (
                 "The URI must be in the form of "
                 "'<ORGANIZATION>-<NAME>' or '<ORGANIZATION>-<NAME>-<VERSION>': "

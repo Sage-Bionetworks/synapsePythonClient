@@ -564,10 +564,21 @@ class TestJSONSchema:
         [
             ("a-b-c-d", "must be in the form"),
             ("onlyonepart", "must be in the form"),
+            (f"{ORG_NAME}-", "must be in the form"),
+            (f"-{SCHEMA_NAME}", "must be in the form"),
+            (f"-{SCHEMA_NAME}-1.0.0", "must be in the form"),
             (f"{ORG_NAME}-{SCHEMA_NAME}-0.0.0", "must start at '0.0.1'"),
             (f"{ORG_NAME}-{SCHEMA_NAME}-abc", "semantic version"),
         ],
-        ids=["too_many_parts", "too_few_parts", "zero_version", "bad_version"],
+        ids=[
+            "too_many_parts",
+            "too_few_parts",
+            "empty_schema_name",
+            "empty_org_name",
+            "empty_org_name_with_version",
+            "zero_version",
+            "bad_version",
+        ],
     )
     def test_parse_uri_invalid_raises(self, uri: str, match: str) -> None:
         # GIVEN an invalid URI
