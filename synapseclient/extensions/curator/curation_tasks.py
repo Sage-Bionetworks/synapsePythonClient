@@ -1110,7 +1110,8 @@ def plan_curation_tasks(
         One plan per selected row, in manifest order.
 
     Raises:
-        CurationManifestError: When `tasks` names a row the manifest lacks.
+        CurationManifestError: When the manifest has a problem `check` finds,
+            or `tasks` names a row the manifest lacks.
 
     Example: Plan a manifest
         &nbsp;
@@ -1178,7 +1179,8 @@ async def plan_curation_tasks_async(
         One plan per selected row, in manifest order.
 
     Raises:
-        CurationManifestError: When `tasks` names a row the manifest lacks.
+        CurationManifestError: When the manifest has a problem `check` finds,
+            or `tasks` names a row the manifest lacks.
 
     Example: Plan a manifest
         &nbsp;
@@ -1203,6 +1205,7 @@ async def plan_curation_tasks_async(
                 print(problem.message)
         ```
     """
+    manifest.check()
     rows = manifest.select(tasks)
     client = Synapse.get_client(synapse_client=synapse_client)
     lookups = _RunLookups(client)
@@ -1864,7 +1867,8 @@ def apply_curation_tasks(
         carried out.
 
     Raises:
-        CurationManifestError: When `tasks` names a row the manifest lacks.
+        CurationManifestError: When the manifest has a problem `check` finds,
+            or `tasks` names a row the manifest lacks.
 
     Example: Apply a manifest
         &nbsp;
@@ -1935,7 +1939,8 @@ async def apply_curation_tasks_async(
         carried out.
 
     Raises:
-        CurationManifestError: When `tasks` names a row the manifest lacks.
+        CurationManifestError: When the manifest has a problem `check` finds,
+            or `tasks` names a row the manifest lacks.
 
     Example: Apply a manifest
         &nbsp;
@@ -1962,6 +1967,7 @@ async def apply_curation_tasks_async(
                 print(error)
         ```
     """
+    manifest.check()
     rows = manifest.select(tasks)
     client = Synapse.get_client(synapse_client=synapse_client)
     lookups = _RunLookups(client)

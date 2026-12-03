@@ -1398,6 +1398,24 @@ class TestPlanNewTasks(_SynapseMocks):
         assert error.value.problems == ["no task named 'lab_x' in the manifest"]
         self.list_tasks.assert_not_called()
 
+    @pytest.mark.parametrize("run", ["_plan", "_apply"])
+    async def test_manifest_built_in_code_is_checked(
+        self, tmp_path: Path, run: str
+    ) -> None:
+        # GIVEN a manifest built in code whose row has a blank required value
+        row = _task_row(tmp_path, schema_uri="")
+
+        # WHEN I plan or apply it
+        with pytest.raises(CurationManifestError) as error:
+            await getattr(self, run)(row)
+
+        # THEN it is rejected before Synapse is contacted
+        assert error.value.problems == [
+            "row 1 (lab_a): required value 'schema_uri' is blank"
+        ]
+        self.list_tasks.assert_not_called()
+        self._assert_nothing_written()
+
     async def test_progress_is_logged(self, tmp_path: Path, mocker) -> None:
         # GIVEN two rows, the second blocked
         self.missing_teams.add("3412346")
