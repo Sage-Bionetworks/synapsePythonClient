@@ -1243,6 +1243,52 @@ class JSONSchema(JSONSchemaProtocol):
         return self
 
     @classmethod
+    def parse_uri(cls, uri: str) -> tuple[str, str, str | None]:
+        """
+        Splits a JSON Schema URI into its parts.
+        The URI can either be a semantic version or not
+        - non-semantic: ORGANIZATION.NAME-SCHEMA.NAME
+        - semantic: ORGANIZATION.NAME-SCHEMA.NAME-MAJOR.MINOR.PATCH
+
+        Arguments:
+            uri: The URI to the JSON Schema in Synapse
+
+        Raises:
+            ValueError: If the URI isn't in the correct form, or if the version
+                isn't a correct semantic version.
+
+        Returns:
+            A tuple of (organization_name, schema_name, version).
+            version is None if the URI has no version.
+
+        Example: Parse a JSON Schema URI
+            &nbsp;
+            Get the organization name, schema name, and version from a URI.
+            ```python
+            from synapseclient.models import JSONSchema
+
+            org, name, version = JSONSchema.parse_uri("my.org-my.schema-0.0.1")
+            # ("my.org", "my.schema", "0.0.1")
+
+            org, name, version = JSONSchema.parse_uri("my.org-my.schema")
+            # ("my.org", "my.schema", None)
+            ```
+        """
+        uri_parts = uri.split("-")
+        if len(uri_parts) > 3 or len(uri_parts) < 2:
+            msg = (
+                "The URI must be in the form of "
+                "'<ORGANIZATION>-<NAME>' or '<ORGANIZATION>-<NAME>-<VERSION>': "
+                f"{uri}"
+            )
+            raise ValueError(msg)
+        organization_name, name = uri_parts[0], uri_parts[1]
+        version = uri_parts[2] if len(uri_parts) == 3 else None
+        if version is not None:
+            cls._check_semantic_version(version)
+        return organization_name, name, version
+
+    @classmethod
     def from_uri(cls, uri: str) -> "JSONSchema":
         """
         Creates a JSONSchema from a URI.
@@ -1254,7 +1300,8 @@ class JSONSchema(JSONSchemaProtocol):
             uri: The URI to the JSON Schema in Synapse
 
         Raises:
-            ValueError:  If the URI isn't in the correct form.
+            ValueError: If the URI isn't in the correct form, or if the version
+                isn't a correct semantic version.
 
         Returns:
             A JSONSchema object
@@ -1273,15 +1320,8 @@ class JSONSchema(JSONSchemaProtocol):
             ```
 
         """
-        uri_parts = uri.split("-")
-        if len(uri_parts) > 3 or len(uri_parts) < 2:
-            msg = (
-                "The URI must be in the form of "
-                "'<ORGANIZATION>-<NAME>' or '<ORGANIZATION>-<NAME>-<VERSION>': "
-                f"{uri}"
-            )
-            raise ValueError(msg)
-        return JSONSchema(name=uri_parts[1], organization_name=uri_parts[0])
+        organization_name, name, _ = cls.parse_uri(uri)
+        return cls(name=name, organization_name=organization_name)
 
     @staticmethod
     def _create_json_schema_version_from_response(
@@ -1310,12 +1350,13 @@ class JSONSchema(JSONSchemaProtocol):
             created_by=response.get("createdBy"),
         )
 
-    def _check_semantic_version(self, version: str) -> None:
+    @staticmethod
+    def _check_semantic_version(version: str) -> None:
         """
         Checks that the semantic version is correctly formatted
 
         Arguments:
-            version: A semantic version(ie. `1.0.0`) to be checked
+            version: A semantic version (for example, 1.0.0) to be checked
 
         Raises:
             ValueError: If the string is not a correct semantic version

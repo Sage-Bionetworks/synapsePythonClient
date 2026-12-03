@@ -543,6 +543,54 @@ class TestJSONSchema:
         with pytest.raises(ValueError, match="must be in the form"):
             JSONSchema.from_uri(uri)
 
+    @pytest.mark.parametrize(
+        "uri, expected",
+        [
+            (f"{ORG_NAME}-{SCHEMA_NAME}", (ORG_NAME, SCHEMA_NAME, None)),
+            (f"{ORG_NAME}-{SCHEMA_NAME}-1.0.0", (ORG_NAME, SCHEMA_NAME, "1.0.0")),
+        ],
+        ids=["non_semantic", "semantic"],
+    )
+    def test_parse_uri(self, uri: str, expected: tuple[str, str, str | None]) -> None:
+        # GIVEN a valid URI
+        # WHEN I parse the URI
+        result = JSONSchema.parse_uri(uri)
+
+        # THEN the organization name, schema name, and version are returned
+        assert result == expected
+
+    @pytest.mark.parametrize(
+        "uri, match",
+        [
+            ("a-b-c-d", "must be in the form"),
+            ("onlyonepart", "must be in the form"),
+            (f"{ORG_NAME}-{SCHEMA_NAME}-0.0.0", "must start at '0.0.1'"),
+            (f"{ORG_NAME}-{SCHEMA_NAME}-abc", "semantic version"),
+        ],
+        ids=["too_many_parts", "too_few_parts", "zero_version", "bad_version"],
+    )
+    def test_parse_uri_invalid_raises(self, uri: str, match: str) -> None:
+        # GIVEN an invalid URI
+        # WHEN I parse the URI
+        # THEN it should raise ValueError
+        with pytest.raises(ValueError, match=match):
+            JSONSchema.parse_uri(uri)
+
+    def test_from_uri_bad_version_raises(self) -> None:
+        # GIVEN a URI with a version that is not a semantic version
+        uri = f"{ORG_NAME}-{SCHEMA_NAME}-abc"
+
+        # WHEN I try to create a JSONSchema from the URI
+        # THEN it should raise ValueError
+        with pytest.raises(ValueError, match="semantic version"):
+            JSONSchema.from_uri(uri)
+
+    def test_check_semantic_version_static(self) -> None:
+        # GIVEN the JSONSchema class
+        # WHEN I check a valid semantic version without an instance
+        # THEN no exception should be raised
+        JSONSchema._check_semantic_version("1.0.0")
+
     def test_check_semantic_version_valid(self) -> None:
         # GIVEN a JSONSchema
         schema = JSONSchema(name=SCHEMA_NAME, organization_name=ORG_NAME)
