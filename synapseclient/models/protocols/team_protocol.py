@@ -1,7 +1,7 @@
 """Protocol for the specific methods of this class that have synchronous counterparts
 generated at runtime."""
 
-from typing import TYPE_CHECKING, Dict, List, Optional, Protocol
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Protocol
 
 from synapseclient import Synapse
 
@@ -242,9 +242,10 @@ class TeamSynchronousProtocol(Protocol):
         user: str,
         message: str,
         force: bool = True,
+        return_entities: bool = False,
         *,
         synapse_client: Optional[Synapse] = None,
-    ) -> Optional["MembershipInvitation"]:
+    ) -> "dict[str, Any] | MembershipInvitation | None":
         """Invites a user to a team given the ID field on the Team instance.
 
         Arguments:
@@ -259,12 +260,21 @@ class TeamSynchronousProtocol(Protocol):
                 not detected: with `force=False` a second invitation is sent, and
                 with `force=True` the email invitation is not cancelled.
                 Defaults to True.
+            return_entities: If True, return the sent invitation as a
+                `MembershipInvitation` object instead of a dictionary. Defaults to
+                False for backwards compatibility. The object-returning shape will
+                become the default in v5.0.0, at which point this parameter will be
+                removed.
             synapse_client: If not passed in and caching was not disabled by
                 `Synapse.allow_client_caching(False)` this will use the last created
                 instance from the Synapse class constructor.
 
         Returns:
-            The MembershipInvitation that was sent, or None if an invite was not sent.
+            If `return_entities` is False (default): the invitation that was sent as
+            a dictionary, or None if an invite was not sent.
+
+            If `return_entities` is True: the `MembershipInvitation` that was sent, or
+            None if an invite was not sent.
 
         Example: Invite a user to a team
             &nbsp;
@@ -277,7 +287,11 @@ class TeamSynchronousProtocol(Protocol):
             syn.login()
 
             team = Team.from_id(id=123456)
-            invitation = team.invite(user="my_username", message="Please join my team!")
+            invitation = team.invite(
+                user="my_username",
+                message="Please join my team!",
+                return_entities=True,
+            )
             if invitation:
                 print(f"Sent invitation {invitation.id}")
             ```

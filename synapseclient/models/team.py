@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 
 from opentelemetry import trace
 
@@ -146,32 +146,32 @@ class MembershipInvitation:
         created_by: The ID of the user that created this MembershipInvitation.
     """
 
-    id: Optional[str] = None
+    id: str | None = None
     """The id of the MembershipInvitation."""
 
-    team_id: Optional[str] = None
+    team_id: str | None = None
     """The id of the Team which the user is invited to join."""
 
-    invitee_id: Optional[str] = None
+    invitee_id: str | None = None
     """The principal ID of the user being invited to join the Team."""
 
-    invitee_email: Optional[str] = None
+    invitee_email: str | None = None
     """The email address of the user being invited to join the Team."""
 
-    message: Optional[str] = None
+    message: str | None = None
     """The invitation message (optional)."""
 
-    expires_on: Optional[str] = None
+    expires_on: str | None = None
     """The date this invitation expires (optional)."""
 
-    created_on: Optional[str] = None
+    created_on: str | None = None
     """The date this MembershipInvitation was created."""
 
-    created_by: Optional[str] = None
+    created_by: str | None = None
     """The ID of the user that created this MembershipInvitation."""
 
     def fill_from_dict(
-        self, membership_invitation: Dict[str, str]
+        self, membership_invitation: dict[str, str]
     ) -> "MembershipInvitation":
         """
         Converts a response from the REST API into this dataclass.
@@ -648,9 +648,10 @@ class Team(TeamSynchronousProtocol):
         user: Union[str, int],
         message: str,
         force: bool = True,
+        return_entities: bool = False,
         *,
         synapse_client: Optional[Synapse] = None,
-    ) -> Optional[MembershipInvitation]:
+    ) -> dict[str, Any] | MembershipInvitation | None:
         """Invites a user to a team given the ID field on the Team instance.
 
         Arguments:
@@ -665,12 +666,21 @@ class Team(TeamSynchronousProtocol):
                 not detected: with `force=False` a second invitation is sent, and
                 with `force=True` the email invitation is not cancelled.
                 Defaults to True.
+            return_entities: If True, return the sent invitation as a
+                `MembershipInvitation` object instead of a dictionary. Defaults to
+                False for backwards compatibility. The object-returning shape will
+                become the default in v5.0.0, at which point this parameter will be
+                removed.
             synapse_client: If not passed in and caching was not disabled by
                 `Synapse.allow_client_caching(False)` this will use the last created
                 instance from the Synapse class constructor.
 
         Returns:
-            The MembershipInvitation that was sent, or None if an invite was not sent.
+            If `return_entities` is False (default): the invitation that was sent as
+            a dictionary, or None if an invite was not sent.
+
+            If `return_entities` is True: the `MembershipInvitation` that was sent, or
+            None if an invite was not sent.
 
         Example: Invite a user to a team
             &nbsp;
@@ -688,6 +698,7 @@ class Team(TeamSynchronousProtocol):
                 invitation = await team.invite_async(
                     user="my_username",
                     message="Please join my team!",
+                    return_entities=True,
                 )
                 if invitation:
                     print(f"Sent invitation {invitation.id}")
@@ -715,7 +726,15 @@ class Team(TeamSynchronousProtocol):
             f"Invited user {invitation.invitee_id} to team {invitation.team_id}"
         )
 
-        return invitation
+        if return_entities:
+            return invitation
+
+        client.logger.warning(
+            "Team.invite will return a MembershipInvitation object instead of a "
+            "dictionary starting in v5.0.0. Pass return_entities=True to opt in to "
+            "the new return type early and silence this warning."
+        )
+        return invite
 
     @otel_trace_method(
         method_to_trace_name=lambda self, **kwargs: f"Team_Open_Invitations: {self.name}"
