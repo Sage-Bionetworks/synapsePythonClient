@@ -280,10 +280,8 @@ class TestTeam:
 
     @pytest.mark.parametrize("force", [True, False])
     async def test_invite_not_sent(self, force: bool) -> None:
-        """Team.invite_async passes force through to invite_to_team, and returns
-        None, instead of a MembershipInvitation, when no invitation is sent.
-        Which cases send nothing (including how force applies) is tested on
-        invite_to_team in tests/unit/synapseclient/api/unit_test_team_services.py."""
+        """When invite_to_team sends no invitation, then invite_async returns None
+        and passes force through to it."""
         # GIVEN invite_to_team sends nothing (user is a member or already invited)
         with patch(
             "synapseclient.models.team.invite_to_team",
