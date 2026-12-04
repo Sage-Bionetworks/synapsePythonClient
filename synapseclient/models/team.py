@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 
 from opentelemetry import trace
 
@@ -125,6 +125,71 @@ class TeamMembershipStatus:
             "hasUnmetAccessRequirement", None
         )
         self.can_send_email = membership_status_dict.get("canSendEmail", None)
+        return self
+
+
+@dataclass
+class MembershipInvitation:
+    """
+    An invitation for a user to join a Team.
+    Represents a [Synapse MembershipInvitation](<https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/MembershipInvitation.html>).
+    In practice the constructor is not called directly by the client.
+
+    Attributes:
+        id: The id of the MembershipInvitation.
+        team_id: The id of the Team which the user is invited to join.
+        invitee_id: The principal ID of the user being invited to join the Team.
+        invitee_email: The email address of the user being invited to join the Team.
+        message: The invitation message (optional).
+        expires_on: The date this invitation expires (optional).
+        created_on: The date this MembershipInvitation was created.
+        created_by: The ID of the user that created this MembershipInvitation.
+    """
+
+    id: str | None = None
+    """The id of the MembershipInvitation."""
+
+    team_id: str | None = None
+    """The id of the Team which the user is invited to join."""
+
+    invitee_id: str | None = None
+    """The principal ID of the user being invited to join the Team."""
+
+    invitee_email: str | None = None
+    """The email address of the user being invited to join the Team."""
+
+    message: str | None = None
+    """The invitation message (optional)."""
+
+    expires_on: str | None = None
+    """The date this invitation expires (optional)."""
+
+    created_on: str | None = None
+    """The date this MembershipInvitation was created."""
+
+    created_by: str | None = None
+    """The ID of the user that created this MembershipInvitation."""
+
+    def fill_from_dict(
+        self, membership_invitation: dict[str, str]
+    ) -> "MembershipInvitation":
+        """
+        Converts a response from the REST API into this dataclass.
+
+        Arguments:
+            membership_invitation: The response from the REST API.
+
+        Returns:
+            The MembershipInvitation object.
+        """
+        self.id = membership_invitation.get("id", None)
+        self.team_id = membership_invitation.get("teamId", None)
+        self.invitee_id = membership_invitation.get("inviteeId", None)
+        self.invitee_email = membership_invitation.get("inviteeEmail", None)
+        self.message = membership_invitation.get("message", None)
+        self.expires_on = membership_invitation.get("expiresOn", None)
+        self.created_on = membership_invitation.get("createdOn", None)
+        self.created_by = membership_invitation.get("createdBy", None)
         return self
 
 
@@ -583,24 +648,39 @@ class Team(TeamSynchronousProtocol):
         user: Union[str, int],
         message: str,
         force: bool = True,
+        return_entities: bool = False,
         *,
         synapse_client: Optional[Synapse] = None,
-    ) -> Union[Dict[str, str], None]:
+    ) -> dict[str, Any] | MembershipInvitation | None:
         """Invites a user to a team given the ID field on the Team instance.
 
         Arguments:
             user: The username or ID of the user to invite.
             message: The message to send.
-            force: If True, will send the invite even if the user is already a member
-                or has an open invitation. If False, will not send the invite if the user
-                is already a member or has an open invitation.
+            force: If True, cancels the user's open invitations to this team and
+                sends a new one. If False, sends nothing when the user already has
+                an open invitation. Existing members are never invited, whatever
+                this is set to. Invitations sent by email can't be matched to a
+                user ID, because Synapse doesn't return other users' email
+                addresses. So an earlier email invitation to the same person is
+                not detected: with `force=False` a second invitation is sent, and
+                with `force=True` the email invitation is not cancelled.
                 Defaults to True.
+            return_entities: If True, return the sent invitation as a
+                `MembershipInvitation` object instead of a dictionary. Defaults to
+                False for backwards compatibility. The object-returning shape will
+                become the default in v5.0.0, at which point this parameter will be
+                removed.
             synapse_client: If not passed in and caching was not disabled by
                 `Synapse.allow_client_caching(False)` this will use the last created
                 instance from the Synapse class constructor.
 
         Returns:
-            The invite response or None if an invite was not sent.
+            If `return_entities` is False (default): the invitation that was sent as
+            a dictionary, or None if an invite was not sent.
+
+            If `return_entities` is True: the `MembershipInvitation` that was sent, or
+            None if an invite was not sent.
 
         Example: Invite a user to a team
             &nbsp;
@@ -615,11 +695,14 @@ class Team(TeamSynchronousProtocol):
 
             async def invite_user():
                 team = await Team.from_id_async(id=123456)
-                invite = await team.invite_async(
+                invitation = await team.invite_async(
                     user="my_username",
                     message="Please join my team!",
+                    return_entities=True,
                 )
-                return invite
+                if invitation:
+                    print(f"Sent invitation {invitation.id}")
+                return invitation
 
             asyncio.run(invite_user())
             ```
@@ -631,15 +714,26 @@ class Team(TeamSynchronousProtocol):
             force=force,
             synapse_client=synapse_client,
         )
+        if not invite:
+            return None
 
-        if invite:
-            from synapseclient import Synapse
+        invitation = MembershipInvitation().fill_from_dict(invite)
 
-            client = Synapse.get_client(synapse_client=synapse_client)
-            client.logger.info(
-                f"Invited user {invite['inviteeId']} to team {invite['teamId']}"
-            )
+        from synapseclient import Synapse
 
+        client = Synapse.get_client(synapse_client=synapse_client)
+        client.logger.info(
+            f"Invited user {invitation.invitee_id} to team {invitation.team_id}"
+        )
+
+        if return_entities:
+            return invitation
+
+        client.logger.warning(
+            "Team.invite will return a MembershipInvitation object instead of a "
+            "dictionary starting in v5.0.0. Pass return_entities=True to opt in to "
+            "the new return type early and silence this warning."
+        )
         return invite
 
     @otel_trace_method(
