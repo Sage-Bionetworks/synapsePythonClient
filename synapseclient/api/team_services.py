@@ -376,9 +376,10 @@ async def invite_to_team(
         invitee_email: Email of user
         message: Additional message for the user getting invited to the team.
         force: If the invitee already has an open invitation, True replaces it
-            with a new one and False sends nothing. Existing members are never
-            invited. When inviting by `user`, an earlier invitation sent to that
-            person's email is not detected, so a second invitation may be sent.
+            with a new one and False sends nothing. When inviting by `user`,
+            existing members are never invited, but an earlier invitation sent to
+            that person's email is not detected, so a second invitation may be sent.
+            When inviting by `invitee_email`, membership is not checked.
             Defaults to False.
         synapse_client: If not passed in and caching was not disabled by
                 `Synapse.allow_client_caching(False)` this will use the last created
