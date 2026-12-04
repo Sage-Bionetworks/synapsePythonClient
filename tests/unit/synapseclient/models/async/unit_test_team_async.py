@@ -240,7 +240,8 @@ class TestTeam:
             assert team_members[0].team_id == 1
             assert isinstance(team_members[0].member, UserGroupHeader)
 
-    async def test_invite(self) -> None:
+    @pytest.mark.parametrize("return_entities", [True, False])
+    async def test_invite(self, return_entities: bool) -> None:
         with patch(
             "synapseclient.models.team.invite_to_team",
             new_callable=AsyncMock,
@@ -252,6 +253,7 @@ class TestTeam:
             invite = await team.invite_async(
                 user=self.USER,
                 message=self.MESSAGE,
+                return_entities=return_entities,
                 synapse_client=self.syn,
             )
             # THEN I expect the patched method to be called as expected
@@ -262,15 +264,19 @@ class TestTeam:
                 force=True,
                 synapse_client=self.syn,
             )
-            # AND I expect the invite to be returned as a MembershipInvitation
-            assert invite == MembershipInvitation(
-                id="1",
-                team_id="2",
-                invitee_id="3",
-                message=self.MESSAGE,
-                created_on="2000-01-01T00:00:00.000Z",
-                created_by="4",
-            )
+            if return_entities:
+                # AND I expect the invite to be returned as a MembershipInvitation
+                assert invite == MembershipInvitation(
+                    id="1",
+                    team_id="2",
+                    invitee_id="3",
+                    message=self.MESSAGE,
+                    created_on="2000-01-01T00:00:00.000Z",
+                    created_by="4",
+                )
+            else:
+                # AND I expect the invite to be returned as a dictionary
+                assert invite == self.invite_response
 
     @pytest.mark.parametrize("force", [True, False])
     async def test_invite_not_sent(self, force: bool) -> None:

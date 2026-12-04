@@ -121,7 +121,10 @@ class TestTeam:
 
         # WHEN I invite a user to the team
         invite = await test_team.invite_async(
-            user=self.TEST_USER, message=self.TEST_MESSAGE, synapse_client=self.syn
+            user=self.TEST_USER,
+            message=self.TEST_MESSAGE,
+            return_entities=True,
+            synapse_client=self.syn,
         )
 
         # THEN the invite should be created successfully
