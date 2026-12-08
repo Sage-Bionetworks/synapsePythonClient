@@ -137,6 +137,7 @@ The `register_jsonschema` function:
 - Registers it with the specified organization in Synapse
 - Returns the schema URI and a success message
 - You can optionally specify a version (e.g., "0.0.1") or let it auto-generate
+- With `dry_run=True`, attempts to create the schema normally but does not retain the result, which validates a schema without registering it
 
 ```python
 # Register a JSON Schema to Synapse
@@ -146,6 +147,7 @@ json_schema = register_jsonschema(
     schema_name=SCHEMA_NAME,
     schema_version=SCHEMA_VERSION,
     synapse_client=syn,
+    dry_run=False,
 )
 print(f"Registered schema URI: {json_schema.uri}")
 ```

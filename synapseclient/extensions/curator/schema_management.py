@@ -24,6 +24,7 @@ def register_jsonschema(
     fix_schema_name: bool = False,
     schema_version: Optional[str] = None,
     synapse_client: Optional["Synapse"] = None,
+    dry_run: bool = False,
 ) -> "JSONSchema":
     """
     Register a JSON schema to a Synapse organization.
@@ -42,9 +43,14 @@ def register_jsonschema(
         synapse_client: If not passed in and caching was not disabled by
                        `Synapse.allow_client_caching(False)` this will use the last created
                        instance from the Synapse class constructor
+        dry_run: When True, an attempt is made to create the schema normally,
+            but the resulting schema is not retained. This can be used to
+            validate a schema without registering it. Defaults to False.
 
     Returns:
-        The registered JSONSchema object
+        The registered JSONSchema object. After a dry run, `uri` holds the URI
+            built from the organization and schema names, and `id`,
+            `organization_id` and `last_stored_version_info` are None.
 
     Example: Register a JSON schema
         ```python
@@ -74,6 +80,7 @@ def register_jsonschema(
             schema_name=schema_name,
             schema_version=schema_version,
             synapse_client=synapse_client,
+            dry_run=dry_run,
         )
     )
 
@@ -85,6 +92,7 @@ async def register_jsonschema_async(
     fix_schema_name: bool = False,
     schema_version: Optional[str] = None,
     synapse_client: Optional["Synapse"] = None,
+    dry_run: bool = False,
 ) -> "JSONSchema":
     """
     Register a JSON schema to a Synapse organization asynchronously.
@@ -103,9 +111,14 @@ async def register_jsonschema_async(
         synapse_client: If not passed in and caching was not disabled by
                        `Synapse.allow_client_caching(False)` this will use the last created
                        instance from the Synapse class constructor
+        dry_run: When True, an attempt is made to create the schema normally,
+            but the resulting schema is not retained. This can be used to
+            validate a schema without registering it. Defaults to False.
 
     Returns:
-        The registered JSONSchema object
+        The registered JSONSchema object. After a dry run, `uri` holds the URI
+            built from the organization and schema names, and `id`,
+            `organization_id` and `last_stored_version_info` are None.
 
     Example: Register a JSON schema
         ```python
@@ -149,8 +162,16 @@ async def register_jsonschema_async(
     await json_schema.store_async(
         schema_body=schema_body,
         version=schema_version,
+        dry_run=dry_run,
         synapse_client=syn,
     )
+
+    if dry_run:
+        syn.logger.info(
+            f"Dry run: Synapse accepted schema '{schema_name}' for organization "
+            f"'{organization_name}'. Nothing was stored."
+        )
+        return json_schema
 
     syn.logger.info(
         f"Successfully registered schema '{schema_name}' to organization '{organization_name}'"
