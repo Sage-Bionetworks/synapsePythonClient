@@ -5,6 +5,7 @@ import pytest
 
 from synapseclient.extensions.curator import register_jsonschema_async
 from synapseclient.extensions.curator.schema_management import fix_name
+from synapseclient.models.organization import CreateSchemaRequest
 
 
 @pytest.fixture
@@ -103,14 +104,16 @@ async def test_register_jsonschema_async_fix_schema_name(
         assert result.uri == "syn123.456"
 
 
-async def test_register_jsonschema_async_dry_run(mock_synapse_client, mock_jsonschema):
-    # GIVEN a schema file and a JSONSchema whose dry-run store leaves it unchanged
+async def test_register_jsonschema_async_dry_run(mock_synapse_client):
+    # GIVEN a schema file and a create-schema job that Synapse completes
     schema_content = {"$id": "test_schema", "type": "object"}
-    mock_jsonschema.return_value.uri = None
 
     with (
         patch("builtins.open", mock_open(read_data=json.dumps(schema_content))),
         patch("synapseclient.Synapse.get_client", return_value=mock_synapse_client),
+        patch.object(
+            CreateSchemaRequest, "send_job_and_wait_async", autospec=True
+        ) as mock_send_job,
     ):
         # WHEN I register it as a dry run
         result = await register_jsonschema_async(
@@ -118,21 +121,23 @@ async def test_register_jsonschema_async_dry_run(mock_synapse_client, mock_jsons
             organization_name="test.org",
             schema_name="my.schema",
             schema_version="1.0.0",
-            dry_run=True,
             synapse_client=mock_synapse_client,
+            dry_run=True,
         )
 
-    # THEN the store is a dry run
-    result.store_async.assert_awaited_once_with(
-        schema_body=schema_content,
-        version="1.0.0",
-        dry_run=True,
-        synapse_client=mock_synapse_client,
-    )
-    # AND the log says nothing was stored, without reporting a URI
+    # THEN the job sent to Synapse is a dry run
+    mock_send_job.assert_awaited_once()
+    request = mock_send_job.await_args.args[0]
+    assert request.dry_run is True
+    assert request.version == "1.0.0"
+    # AND the schema keeps the URI built from its names but has no stored identity
+    assert result.uri == "test.org-my.schema"
+    assert result.id is None
+    assert result.organization_id is None
+    assert result.last_stored_version_info is None
+    # AND the log says nothing was stored
     messages = [call.args[0] for call in mock_synapse_client.logger.info.call_args_list]
     assert any("Nothing was stored" in message for message in messages)
-    assert not any("Schema URI" in message for message in messages)
 
 
 @pytest.mark.parametrize(

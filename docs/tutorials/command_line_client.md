@@ -576,7 +576,7 @@ synapse register-json-schema [-h] [--schema-version VERSION] [--dry-run] schema_
 | `schema_name`         | Positional | The name of the JSON schema                                                                            |         |
 | `--schema-version`    | Named      | Version of the schema to register (e.g., '0.0.1'). If not specified, auto-generated                    | None    |
 | `--fix-schema-name`   | Named      | Replaces dashes and underscores with periods in the schema name ('my-schema_name' -> 'my.schema.name') | False   |
-| `--dry-run`           | Named      | Have Synapse validate the schema without storing it                                                    | False   |
+| `--dry-run`           | Named      | Attempts to create the schema normally but does not retain it, to validate it without registering it   | False   |
 
 ### `bind-json-schema`
 

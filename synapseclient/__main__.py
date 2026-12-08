@@ -1917,7 +1917,7 @@ https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/web/controller/Table
         dest="dry_run",
         action="store_true",
         default=False,
-        help="Have Synapse validate the schema without storing it.",
+        help="Attempt to create the schema normally, but do not retain the result. This can be used to validate a schema without registering it.",
     )
     parser_register_json_schema.set_defaults(func=register_json_schema)
 
