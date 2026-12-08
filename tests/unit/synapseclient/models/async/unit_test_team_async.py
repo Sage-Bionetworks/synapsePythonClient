@@ -5,8 +5,38 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from synapseclient import Synapse
-from synapseclient.models.team import Team, TeamMember
+from synapseclient.models.team import MembershipInvitation, Team, TeamMember
 from synapseclient.models.user import UserGroupHeader
+
+
+class TestMembershipInvitation:
+    """Tests for the MembershipInvitation class."""
+
+    def test_fill_from_dict(self) -> None:
+        # GIVEN a MembershipInvitation response from the REST API
+        response = {
+            "id": "1",
+            "teamId": "2",
+            "inviteeId": "3",
+            "inviteeEmail": "someone@example.com",
+            "message": "test message",
+            "expiresOn": "2000-02-01T00:00:00.000Z",
+            "createdOn": "2000-01-01T00:00:00.000Z",
+            "createdBy": "4",
+        }
+        # WHEN I fill a MembershipInvitation with it
+        invitation = MembershipInvitation().fill_from_dict(response)
+        # THEN every field is mapped
+        assert invitation == MembershipInvitation(
+            id="1",
+            team_id="2",
+            invitee_id="3",
+            invitee_email="someone@example.com",
+            message="test message",
+            expires_on="2000-02-01T00:00:00.000Z",
+            created_on="2000-01-01T00:00:00.000Z",
+            created_by="4",
+        )
 
 
 class TestTeamMember:
@@ -210,7 +240,8 @@ class TestTeam:
             assert team_members[0].team_id == 1
             assert isinstance(team_members[0].member, UserGroupHeader)
 
-    async def test_invite(self) -> None:
+    @pytest.mark.parametrize("return_entities", [True, False])
+    async def test_invite(self, return_entities: bool) -> None:
         with patch(
             "synapseclient.models.team.invite_to_team",
             new_callable=AsyncMock,
@@ -222,6 +253,7 @@ class TestTeam:
             invite = await team.invite_async(
                 user=self.USER,
                 message=self.MESSAGE,
+                return_entities=return_entities,
                 synapse_client=self.syn,
             )
             # THEN I expect the patched method to be called as expected
@@ -232,8 +264,47 @@ class TestTeam:
                 force=True,
                 synapse_client=self.syn,
             )
-            # AND I expect the expected invite to be returned
-            assert invite == self.invite_response
+            if return_entities:
+                # AND I expect the invite to be returned as a MembershipInvitation
+                assert invite == MembershipInvitation(
+                    id="1",
+                    team_id="2",
+                    invitee_id="3",
+                    message=self.MESSAGE,
+                    created_on="2000-01-01T00:00:00.000Z",
+                    created_by="4",
+                )
+            else:
+                # AND I expect the invite to be returned as a dictionary
+                assert invite == self.invite_response
+
+    @pytest.mark.parametrize("force", [True, False])
+    async def test_invite_not_sent(self, force: bool) -> None:
+        """When invite_to_team sends no invitation, then invite_async returns None
+        and passes force through to it."""
+        # GIVEN invite_to_team sends nothing (user is a member or already invited)
+        with patch(
+            "synapseclient.models.team.invite_to_team",
+            new_callable=AsyncMock,
+            return_value=None,
+        ) as patch_invite_team_member:
+            # WHEN I invite a user to the team
+            invite = await Team(id=1).invite_async(
+                user=self.USER,
+                message=self.MESSAGE,
+                force=force,
+                synapse_client=self.syn,
+            )
+            # THEN force is passed through to invite_to_team
+            patch_invite_team_member.assert_called_once_with(
+                team=1,
+                user=self.USER,
+                message=self.MESSAGE,
+                force=force,
+                synapse_client=self.syn,
+            )
+            # AND None is returned
+            assert invite is None
 
     async def test_open_invitations(self) -> None:
         with patch(
