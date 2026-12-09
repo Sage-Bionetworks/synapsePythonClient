@@ -27,7 +27,10 @@ from synapseclient.core.async_utils import (
     skip_async_to_sync,
     wrap_async_generator_to_sync_generator,
 )
-from synapseclient.core.constants.concrete_types import CREATE_SCHEMA_REQUEST
+from synapseclient.core.constants.concrete_types import (
+    CREATE_SCHEMA_REQUEST,
+    GET_VALIDATION_SCHEMA_REQUEST,
+)
 from synapseclient.models.mixins.asynchronous_job import AsynchronousCommunicator
 from synapseclient.models.mixins.json_schema import JSONSchemaVersionInfo
 
@@ -799,6 +802,49 @@ class JSONSchemaProtocol(Protocol):
         """
         return {}
 
+    def get_validation_schema(
+        self,
+        version: Optional[str] = None,
+        *,
+        synapse_client: Optional["Synapse"] = None,
+    ) -> dict[str, Any]:
+        """
+        Gets the validation schema of this JSONSchema: its body with every schema it
+        references through `$ref` included in its `definitions`, so that it can be used
+        to validate JSON without fetching anything else.
+
+        Arguments:
+            version: Defaults to None.
+            - If a version is supplied, that version's validation schema will be returned.
+            - If no version is supplied the most recent version's will be returned.
+            synapse_client: If not passed in and caching was not disabled by
+                `Synapse.allow_client_caching(False)` this will use the last created
+                instance from the Synapse class constructor
+
+        Returns:
+            The validation schema
+
+        Example: Get the validation schema of a JSONSchema from Synapse
+            &nbsp;
+
+            ```python
+            from synapseclient.models import JSONSchema
+            from synapseclient import Synapse
+
+            syn = Synapse()
+            syn.login()
+
+            js = JSONSchema("my.schema.name", "my.org.name")
+            # Get latest version
+            latest = js.get_validation_schema()
+            print(latest)
+            # Get specific version
+            first = js.get_validation_schema("0.0.1")
+            print(first)
+            ```
+        """
+        return {}
+
 
 @dataclass()
 @async_to_sync
@@ -1222,6 +1268,65 @@ class JSONSchema(JSONSchemaProtocol):
         response = await get_json_schema_body(uri, synapse_client=synapse_client)
         return response
 
+    async def get_validation_schema_async(
+        self,
+        version: Optional[str] = None,
+        *,
+        synapse_client: Optional["Synapse"] = None,
+    ) -> dict[str, Any]:
+        """
+        Gets the validation schema of this JSONSchema: its body with every schema it
+        references through `$ref` included in its `definitions`, so that it can be used
+        to validate JSON without fetching anything else.
+
+        Arguments:
+            version: Defaults to None.
+            - If a version is supplied, that version's validation schema will be returned.
+            - If no version is supplied the most recent version's will be returned.
+            synapse_client: If not passed in and caching was not disabled by
+                `Synapse.allow_client_caching(False)` this will use the last created
+                instance from the Synapse class constructor
+
+        Returns:
+            The validation schema
+
+        Example: Get the validation schema of the JSONSchema
+
+            ```python
+            from synapseclient.models import JSONSchema
+            from synapseclient import Synapse
+            import asyncio
+
+            async def get_validation_schema():
+
+                syn = Synapse()
+                syn.login()
+
+                schema = JSONSchema(organization_name="dpetest", name="test.schematic.Biospecimen")
+                latest = await schema.get_validation_schema_async()
+                first = await schema.get_validation_schema_async(version="0.0.1")
+                return latest, first
+
+            latest, first = asyncio.run(get_validation_schema())
+            print(latest)
+            print(first)
+            ```
+        """
+        if not self.name:
+            raise ValueError("JSONSchema must have a name")
+        if not self.organization_name:
+            raise ValueError("JSONSchema must have a organization_name")
+
+        uri = self.uri
+        if version:
+            self._check_semantic_version(version)
+            uri = f"{uri}-{version}"
+        request = GetValidationSchemaRequest(uri=uri)
+        completed_request: GetValidationSchemaRequest = (
+            await request.send_job_and_wait_async(synapse_client=synapse_client)
+        )
+        return completed_request.validation_schema
+
     def fill_from_dict(self, response: dict[str, Any]) -> "JSONSchema":
         """
         Fills in this classes attributes using a Synapse API response
@@ -1492,6 +1597,42 @@ class CreateSchemaRequest(AsynchronousCommunicator):
             created_on=response.get("createdOn"),
             created_by=response.get("createdBy"),
         )
+
+
+@dataclass
+class GetValidationSchemaRequest(AsynchronousCommunicator):
+    """
+    This class is for getting a validation schema with a [GetValidationSchemaRequest]https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/schema/GetValidationSchemaRequest.html
+    """
+
+    uri: str
+    """The URI of the schema, with its semantic version if one is wanted"""
+
+    concrete_type: str = field(init=False)
+    """The concrete type of the request"""
+
+    validation_schema: Optional[dict[str, Any]] = None
+    """The validation schema from the API response"""
+
+    def __post_init__(self) -> None:
+        self.concrete_type = GET_VALIDATION_SCHEMA_REQUEST
+
+    def to_synapse_request(self) -> dict[str, Any]:
+        """
+        Create a GetValidationSchemaRequest from attributes
+        [GetValidationSchemaRequest]https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/schema/GetValidationSchemaRequest.html
+        """
+        return {"concreteType": self.concrete_type, "$id": self.uri}
+
+    def fill_from_dict(
+        self, synapse_response: dict[str, Any]
+    ) -> "GetValidationSchemaRequest":
+        """
+        Set attributes from
+        [GetValidationSchemaResponse]https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/schema/GetValidationSchemaResponse.html
+        """
+        self.validation_schema = synapse_response.get("validationSchema")
+        return self
 
 
 def list_organizations(
