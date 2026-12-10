@@ -21,6 +21,7 @@ favor of an auto-generated client derived from the
 ::: synapseclient.api.entity_services
 ::: synapseclient.api.file_services
 ::: synapseclient.api.json_schema_services
+::: synapseclient.api.realm_services
 ::: synapseclient.api.table_services
 ::: synapseclient.api.team_services
 ::: synapseclient.api.user_services

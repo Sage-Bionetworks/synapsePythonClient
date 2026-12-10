@@ -68,19 +68,38 @@ curl https://repo-prod.prod.sagebase.org/repo/v1/realm/principals
 }
 ```
 
-If you are logged in, the endpoint returns the values for your own realm. The
-Python client does not have a dedicated method for this endpoint, but you can call
-it with [synapseclient.Synapse.restGET][]:
+If you are logged in, the endpoint returns the values for your own realm. In the
+Python client, use [RealmPrincipals][synapseclient.models.RealmPrincipals]. If you
+do not set realm_id, [RealmPrincipals.get][synapseclient.models.RealmPrincipals.get]
+returns the values for the realm of the logged-in user:
 
 ```python
 import synapseclient
+from synapseclient.models import RealmPrincipals
 
 syn = synapseclient.login()
 
-realm_principals = syn.restGET("/realm/principals")
-public_group_id = realm_principals["publicGroup"]
-authenticated_users_id = realm_principals["authenticatedUsers"]
+realm_principals = RealmPrincipals().get()
+public_group_id = realm_principals.public_group
+authenticated_users_id = realm_principals.authenticated_users
 print(realm_principals)
+```
+
+To get the values for a specified realm, set realm_id. You can also use
+[Realm][synapseclient.models.Realm] to list the realms and get the principals of
+each one:
+
+```python
+import synapseclient
+from synapseclient.models import Realm, RealmPrincipals
+
+syn = synapseclient.login()
+
+default_realm_principals = RealmPrincipals(realm_id="0").get()
+print(default_realm_principals.public_group)
+
+for realm in Realm.list():
+    print(realm.id, realm.get_principals())
 ```
 
 ## Common Use Cases

@@ -120,8 +120,8 @@ class AccessControllableSynchronousProtocol(Protocol):
                 Synapse, with its own identity provider and fully separate user
                 accounts that can only share with others in the same realm. These
                 IDs depend on the realm. To look up the values for your realm,
-                call the endpoint documented at
-                <https://rest-docs.synapse.org/rest/GET/realm/principals.html>.
+                call RealmPrincipals().get(). See
+                [RealmPrincipals.get][synapseclient.models.RealmPrincipals.get].
                 None implies public access.
             access_type: Type of permission to be granted. One or more of CREATE,
                 READ, DOWNLOAD, UPDATE, DELETE, CHANGE_PERMISSIONS.

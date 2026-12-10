@@ -148,6 +148,12 @@ from .project_setting_services import (
     get_project_setting,
     update_project_setting,
 )
+from .realm_services import (
+    get_current_realm_principals,
+    get_realm,
+    get_realm_principals,
+    list_realm_ids,
+)
 from .search_services import (
     autocomplete_search,
     bind_search_config_to_entity,
@@ -342,6 +348,11 @@ __all__ = [
     # api client
     "rest_post_paginated_async",
     "rest_get_paginated_async",
+    # realm_services
+    "list_realm_ids",
+    "get_realm",
+    "get_realm_principals",
+    "get_current_realm_principals",
     # team_services
     "post_team_list",
     "create_team",

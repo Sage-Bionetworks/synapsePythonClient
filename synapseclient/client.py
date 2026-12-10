@@ -4553,7 +4553,8 @@ class Synapse(object):
                             realm is a separate sign-in space inside Synapse, with its own identity
                             provider and fully separate user accounts that can only share with
                             others in the same realm. These IDs depend on the realm; call
-                            `restGET("/realm/principals")` to look up the values for your realm.
+                            RealmPrincipals().get() from synapseclient.models to look up
+                            the values for your realm.
                             None implies public access.
             accessType: Type of permission to be granted. One or more of CREATE, READ, DOWNLOAD, UPDATE,
                             DELETE, CHANGE_PERMISSIONS

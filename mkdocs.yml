@@ -92,6 +92,7 @@ nav:
       - Search Configuration: reference/experimental/sync/search_management.md
       - SubmissionView: reference/experimental/sync/submissionview.md
       - Activity: reference/experimental/sync/activity.md
+      - Realm: reference/experimental/sync/realm.md
       - Team: reference/experimental/sync/team.md
       - UserProfile: reference/experimental/sync/user_profile.md
       - Curator: reference/experimental/sync/curator.md
@@ -125,6 +126,7 @@ nav:
           - Search Configuration: reference/experimental/async/search_management.md
           - SubmissionView: reference/experimental/async/submissionview.md
           - Activity: reference/experimental/async/activity.md
+          - Realm: reference/experimental/async/realm.md
           - Team: reference/experimental/async/team.md
           - UserProfile: reference/experimental/async/user_profile.md
           - Curator: reference/experimental/async/curator.md
