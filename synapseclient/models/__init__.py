@@ -44,6 +44,7 @@ from synapseclient.models.organization import (
 )
 from synapseclient.models.project import Project
 from synapseclient.models.project_setting import ProjectSetting
+from synapseclient.models.realm import IdentityProvider, Realm, RealmPrincipals
 from synapseclient.models.recordset import RecordSet
 from synapseclient.models.search_index import SearchIndex
 from synapseclient.models.search_management import (
@@ -147,6 +148,9 @@ __all__ = [
     "TeamMember",
     "TeamMembershipStatus",
     "MembershipInvitation",
+    "Realm",
+    "RealmPrincipals",
+    "IdentityProvider",
     "AuthorizationMode",
     "CurationTask",
     "CurationTaskStatus",

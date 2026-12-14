@@ -1,8 +1,8 @@
-<!-- Last reviewed: 2026-03 -->
+<!-- Last reviewed: 2026-12 -->
 
 ## Project
 
-Protocol classes providing sync method type hints for IDE autocompletion. Contains 18 protocol modules covering both individual model classes and shared behaviors/mixins; there is not always a strict 1:1 mapping between models and protocol files.
+Protocol classes providing sync method type hints for IDE autocompletion. Contains 22 protocol modules covering both individual model classes and shared behaviors/mixins; there is not always a strict 1:1 mapping between models and protocol files.
 
 ## Conventions
 

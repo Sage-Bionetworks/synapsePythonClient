@@ -1,4 +1,4 @@
-<!-- Last reviewed: 2026-10 -->
+<!-- Last reviewed: 2026-12 -->
 
 ## Project
 
@@ -79,11 +79,11 @@ Use `SYNPY-{issue_number}` or `synpy-{issue_number}` prefix for feature branches
 ```
 synapseclient/
 ├── client.py          # Synapse class — public entry point, REST methods, auth (9600+ lines)
-├── api/               # REST API layer — one file per resource type (21 files)
+├── api/               # REST API layer — one file per resource type (24 files)
 │   └── entity_factory.py  # Polymorphic entity deserialization via concrete type dispatch
-├── models/            # Dataclass entities (Project, File, Table, etc.) (28 files)
-│   ├── protocols/     # Sync method type signatures for IDE hints (18 files)
-│   ├── mixins/        # Shared behavior (ACL, containers, async jobs, tables) (7 files)
+├── models/            # Dataclass entities (Project, File, Table, etc.) (32 files)
+│   ├── protocols/     # Sync method type signatures for IDE hints (22 files)
+│   ├── mixins/        # Shared behavior (ACL, containers, async jobs, tables) (8 files)
 │   └── services/      # Model-level business logic (storable_entity, search)
 ├── operations/        # High-level CRUD: get(), store(), delete() — factory dispatch
 ├── core/              # Infrastructure: upload/download, retry, cache, creds, OTel
