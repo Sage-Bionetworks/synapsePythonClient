@@ -1,7 +1,7 @@
 """Protocol for the specific methods of this class that have synchronous counterparts
 generated at runtime."""
 
-from typing import TYPE_CHECKING, Optional, Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from synapseclient import Synapse
 
@@ -15,7 +15,7 @@ class RealmSynchronousProtocol(Protocol):
     have a synchronous counterpart that may also be called.
     """
 
-    def get(self, *, synapse_client: Optional[Synapse] = None) -> "Realm":
+    def get(self, *, synapse_client: Synapse | None = None) -> "Realm":
         """
         Gets a realm from Synapse by its ID.
 
@@ -47,7 +47,7 @@ class RealmSynchronousProtocol(Protocol):
         return self
 
     @classmethod
-    def list(cls, *, synapse_client: Optional[Synapse] = None) -> list["Realm"]:
+    def list(cls, *, synapse_client: Synapse | None = None) -> list["Realm"]:
         """
         Lists the realms in Synapse. Each Realm object in the result has only its
         id set. Call get on a Realm object to get its other fields.
@@ -77,7 +77,7 @@ class RealmSynchronousProtocol(Protocol):
         return []
 
     def get_principals(
-        self, *, synapse_client: Optional[Synapse] = None
+        self, *, synapse_client: Synapse | None = None
     ) -> "RealmPrincipals":
         """
         Gets the principals of this realm.
@@ -118,7 +118,7 @@ class RealmPrincipalsSynchronousProtocol(Protocol):
     have a synchronous counterpart that may also be called.
     """
 
-    def get(self, *, synapse_client: Optional[Synapse] = None) -> "RealmPrincipals":
+    def get(self, *, synapse_client: Synapse | None = None) -> "RealmPrincipals":
         """
         Gets the principals of a realm from Synapse. If realm_id is set, the client
         gets the principals of that realm. If realm_id is None, the client gets the
