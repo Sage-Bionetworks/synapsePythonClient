@@ -191,7 +191,8 @@ class Realm(RealmSynchronousProtocol):
             The Realm object.
 
         Raises:
-            ValueError: If the Realm object does not have an id.
+            ValueError: If the Realm object does not have an id, or if the id is
+                an empty string.
 
         Example: Get a realm by ID
             &nbsp;
@@ -211,7 +212,7 @@ class Realm(RealmSynchronousProtocol):
             asyncio.run(main())
             ```
         """
-        if self.id is None:
+        if self.id is None or not self.id.strip():
             raise ValueError("Realm must have an id to get it from Synapse.")
         response = await get_realm(realm_id=self.id, synapse_client=synapse_client)
         return self.fill_from_dict(response)
@@ -272,7 +273,8 @@ class Realm(RealmSynchronousProtocol):
             The RealmPrincipals object for this realm.
 
         Raises:
-            ValueError: If the Realm object does not have an id.
+            ValueError: If the Realm object does not have an id, or if the id is
+                an empty string.
 
         Example: Get the principals of a realm
             &nbsp;
@@ -292,7 +294,7 @@ class Realm(RealmSynchronousProtocol):
             asyncio.run(main())
             ```
         """
-        if self.id is None:
+        if self.id is None or not self.id.strip():
             raise ValueError("Realm must have an id to get its principals.")
         return await RealmPrincipals(realm_id=self.id).get_async(
             synapse_client=synapse_client
@@ -409,6 +411,9 @@ class RealmPrincipals(RealmPrincipalsSynchronousProtocol):
         Returns:
             The RealmPrincipals object.
 
+        Raises:
+            ValueError: If realm_id is an empty string.
+
         Example: Get the principals of your realm
             &nbsp;
             Get the principal ID that represents all authenticated users in the
@@ -429,6 +434,10 @@ class RealmPrincipals(RealmPrincipalsSynchronousProtocol):
             ```
         """
         if self.realm_id is not None:
+            if not self.realm_id.strip():
+                raise ValueError(
+                    "RealmPrincipals realm_id must not be an empty string."
+                )
             response = await get_realm_principals(
                 realm_id=self.realm_id, synapse_client=synapse_client
             )
