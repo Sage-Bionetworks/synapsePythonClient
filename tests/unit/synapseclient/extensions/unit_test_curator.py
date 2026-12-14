@@ -14,26 +14,48 @@ import tempfile
 import unittest
 from collections import OrderedDict
 from typing import Any, Callable
-from unittest.mock import Mock, mock_open, patch
+from unittest.mock import AsyncMock, Mock, mock_open, patch
 
 import numpy as np
 import pandas as pd
 import pytest
 
 from synapseclient import Synapse
-from synapseclient.core.exceptions import SynapseHTTPError
+from synapseclient.core.exceptions import (
+    SynapseAuthorizationError,
+    SynapseError,
+    SynapseHTTPError,
+)
 from synapseclient.extensions.curator import (
     create_file_based_metadata_task,
     create_record_based_metadata_task,
     query_schema_registry,
 )
 from synapseclient.extensions.curator.file_based_metadata_task import (
+    _bind_schema_to_scope_folders,
     _create_columns_from_json_schema,
     _create_json_schema_entity_view,
     _create_synapse_column_from_js_property,
+    _find_acl_mismatch_problems,
     _get_column_type_from_js_one_of_list,
     _get_column_type_from_js_property,
+    _get_effective_schema_async,
+    _get_everyone_principal_ids_async,
     _get_list_column_type_from_js_property,
+    _get_primary_acl_async,
+    _get_scope_acl_async,
+    _get_scope_entities_and_paths_async,
+    _join_principal_ids,
+    _normalize_scope_ids,
+    _principals_with_access,
+    _principals_without_access,
+    _validate_no_nested_folders,
+    _validate_same_effective_schema_async,
+    _validate_scope,
+    _validate_scope_ids_are_folders,
+    _validate_update_permission_async,
+    _warn_on_acl_mismatch_async,
+    _warn_on_schema_replacement_async,
     create_entity_view_wiki,
     create_or_update_wiki_with_entity_view,
     update_wiki_with_entity_view,
@@ -60,7 +82,7 @@ from synapseclient.extensions.curator.utils import (
     resolve_column_order_list,
     validate_column_order_list,
 )
-from synapseclient.models import Column, ColumnType, ViewTypeMask
+from synapseclient.models import Column, ColumnType, File, Project, ViewTypeMask
 from synapseclient.models.curation import (
     AuthorizationMode,
     FileBasedMetadataTaskProperties,
@@ -161,6 +183,7 @@ class TestCreateFileBasedMetadataTask(unittest.TestCase):
             entity_view_name=self.entity_view_name,
             view_type_mask=ViewTypeMask.FILE,
             column_order=None,
+            scope_ids=[],
         )
         mock_create_wiki.assert_called_once_with(
             syn=self.mock_syn, entity_view_id="syn87654321", owner_id=self.folder_id
@@ -367,6 +390,9 @@ class TestCreateFileBasedMetadataTask(unittest.TestCase):
             )
 
     @patch(
+        "synapseclient.extensions.curator.file_based_metadata_task.project_id_from_entity_id"
+    )
+    @patch(
         "synapseclient.extensions.curator.file_based_metadata_task.Synapse.get_client"
     )
     @patch(
@@ -376,16 +402,23 @@ class TestCreateFileBasedMetadataTask(unittest.TestCase):
         "synapseclient.extensions.curator.file_based_metadata_task.create_or_update_wiki_with_entity_view"
     )
     @patch("synapseclient.extensions.curator.file_based_metadata_task.Folder")
+    @patch("synapseclient.extensions.curator.file_based_metadata_task.CurationTask")
+    @patch("synapseclient.extensions.curator.file_based_metadata_task.get")
     def test_create_file_based_metadata_task_wiki_creation_error(
         self,
+        mock_get,
+        mock_curation_task_cls,
         mock_folder_cls,
         mock_create_wiki,
         mock_create_entity_view,
         mock_get_client,
+        mock_get_project_id_from_entity_id,
     ):
-        """Test error handling during wiki creation."""
+        """Test error handling during wiki creation. The wiki step runs after the
+        CurationTask is created."""
         mock_get_client.return_value = self.mock_syn
         mock_create_entity_view.return_value = Mock(id="syn87654321")
+        mock_get_project_id_from_entity_id.return_value = self.project_id
         mock_create_wiki.side_effect = Exception("Wiki creation failed")
 
         mock_folder = Mock()
@@ -400,6 +433,56 @@ class TestCreateFileBasedMetadataTask(unittest.TestCase):
                 attach_wiki=True,
                 synapse_client=self.mock_syn,
             )
+
+        # THEN the CurationTask was already created when the wiki step failed
+        mock_curation_task_cls.return_value.store.assert_called_once()
+
+    @patch(
+        "synapseclient.extensions.curator.file_based_metadata_task.project_id_from_entity_id"
+    )
+    @patch(
+        "synapseclient.extensions.curator.file_based_metadata_task.Synapse.get_client"
+    )
+    @patch(
+        "synapseclient.extensions.curator.file_based_metadata_task._create_json_schema_entity_view"
+    )
+    @patch(
+        "synapseclient.extensions.curator.file_based_metadata_task.create_or_update_wiki_with_entity_view"
+    )
+    @patch("synapseclient.extensions.curator.file_based_metadata_task.Folder")
+    @patch("synapseclient.extensions.curator.file_based_metadata_task.CurationTask")
+    @patch("synapseclient.extensions.curator.file_based_metadata_task.get")
+    def test_create_file_based_metadata_task_no_wiki_when_task_fails(
+        self,
+        mock_get,
+        mock_curation_task_cls,
+        mock_folder_cls,
+        mock_create_wiki,
+        mock_create_entity_view,
+        mock_get_client,
+        mock_get_project_id_from_entity_id,
+    ):
+        """If the CurationTask cannot be created, no wiki is created."""
+        # GIVEN a CurationTask that fails to store
+        mock_get_client.return_value = self.mock_syn
+        mock_create_entity_view.return_value = Mock(id="syn87654321")
+        mock_get_project_id_from_entity_id.return_value = self.project_id
+        mock_curation_task_cls.return_value.store.side_effect = Exception(
+            "Task creation failed"
+        )
+
+        # WHEN I create the file-based metadata task with attach_wiki=True
+        with pytest.raises(Exception, match="Task creation failed"):
+            create_file_based_metadata_task(
+                folder_id=self.folder_id,
+                curation_task_name=self.curation_task_name,
+                instructions=self.instructions,
+                attach_wiki=True,
+                synapse_client=self.mock_syn,
+            )
+
+        # THEN no wiki is created
+        mock_create_wiki.assert_not_called()
 
     @patch(
         "synapseclient.extensions.curator.file_based_metadata_task.Synapse.get_client"
@@ -537,6 +620,7 @@ class TestCreateFileBasedMetadataTask(unittest.TestCase):
                     entity_view_name=self.entity_view_name,
                     view_type_mask=ViewTypeMask.FILE,
                     column_order=None,
+                    scope_ids=[],
                 )
 
     @patch(
@@ -2367,6 +2451,55 @@ class TestFileBasedHelperFunctions:
             "modifiedOn",
         ]
 
+    @pytest.mark.parametrize(
+        "scope_ids, expected_scope",
+        [
+            (None, ["syn12345678"]),
+            ([], ["syn12345678"]),
+            (["syn20", "syn30"], ["syn12345678", "syn20", "syn30"]),
+        ],
+        ids=["none", "empty", "two_scope_folders"],
+    )
+    @patch("synapseclient.extensions.curator.file_based_metadata_task.isinstance")
+    @patch("synapseclient.extensions.curator.file_based_metadata_task.EntityView")
+    @patch("synapseclient.extensions.curator.file_based_metadata_task.get")
+    @patch("synapseclient.extensions.curator.file_based_metadata_task.JSONSchema")
+    def test_create_json_schema_entity_view_scope(
+        self,
+        mock_json_schema_cls,
+        mock_get,
+        mock_entity_view_cls,
+        mock_isinstance,
+        schema_bound_entity,
+        make_json_schema,
+        make_stored_entity_view,
+        scope_ids,
+        expected_scope,
+    ):
+        # GIVEN a schema-bound primary entity
+        mock_get.return_value = schema_bound_entity
+        mock_isinstance.return_value = True
+        mock_json_schema_cls.return_value = make_json_schema(
+            {"name": {"type": "string"}}
+        )
+        mock_entity_view_cls.return_value = make_stored_entity_view(["name", "id"])
+
+        # WHEN I create the view with scope_ids
+        _create_json_schema_entity_view(
+            syn=self.mock_syn,
+            synapse_entity_id="syn12345678",
+            scope_ids=scope_ids,
+        )
+
+        # THEN the view scope is the primary entity plus scope_ids
+        kwargs = mock_entity_view_cls.call_args.kwargs
+        assert kwargs["scope_ids"] == expected_scope
+        # AND the view is stored in the primary entity
+        assert kwargs["parent_id"] == "syn12345678"
+        # AND the schema is read only from the primary entity
+        mock_get.assert_called_once()
+        assert mock_get.call_args.kwargs["synapse_id"] == "syn12345678"
+
     @patch("synapseclient.extensions.curator.file_based_metadata_task.isinstance")
     @patch("synapseclient.extensions.curator.file_based_metadata_task.EntityView")
     @patch("synapseclient.extensions.curator.file_based_metadata_task.get")
@@ -4101,3 +4234,1307 @@ class TestUrlPathHandling(unittest.TestCase):
         # THEN it should successfully read the data
         assert "@context" in result
         assert "@graph" in result
+
+
+MODULE = "synapseclient.extensions.curator.file_based_metadata_task"
+
+
+def _make_binding(
+    version_id: str, schema_id: str, object_id: int = 1
+) -> JSONSchemaBinding:
+    """Make a JSONSchemaBinding with the given version ID, $id, and object ID."""
+    return JSONSchemaBinding(
+        object_id=object_id,
+        object_type="entity",
+        created_on="",
+        created_by="",
+        enable_derived_annotations=False,
+        json_schema_version_info=JSONSchemaVersionInfo(
+            organization_id="",
+            organization_name="org.name",
+            schema_id="",
+            id=schema_id,
+            schema_name="schema.name",
+            version_id=version_id,
+            semantic_version="0.0.1",
+            json_sha256_hex="",
+            created_on="",
+            created_by="",
+        ),
+    )
+
+
+def _make_schema_entity(binding: JSONSchemaBinding | None = None) -> Mock:
+    """Make a mock entity whose get_schema_async gives the binding, or a 404 if None."""
+    entity = Mock()
+    entity.get_schema_async = AsyncMock()
+    if binding is None:
+        entity.get_schema_async.side_effect = SynapseHTTPError(
+            "Not found", response=Mock(status_code=404)
+        )
+    else:
+        entity.get_schema_async.return_value = binding
+    return entity
+
+
+class TestNormalizeScopeIds:
+    """Test cases for _normalize_scope_ids in file_based_metadata_task."""
+
+    @pytest.fixture(autouse=True, scope="function")
+    def init_logger(self) -> None:
+        """Set up test fixtures."""
+        self.logger = Mock()
+
+    def test_normalize_scope_ids_str_raises_type_error(self) -> None:
+        # GIVEN scope_ids is a str
+        # WHEN I normalize it
+        # THEN a TypeError with the design message is raised
+        with pytest.raises(
+            TypeError,
+            match=r"scope_ids must be a list of Synapse IDs, not a str\. "
+            r'Use scope_ids=\["syn123"\]\.',
+        ):
+            _normalize_scope_ids("syn1", "syn2", self.logger)
+
+    @pytest.mark.parametrize(
+        "scope_ids, expected",
+        [
+            (None, []),
+            (["syn2", "syn3"], ["syn2", "syn3"]),
+            (("syn2", "syn3"), ["syn2", "syn3"]),
+        ],
+        ids=["none", "list", "tuple"],
+    )
+    def test_normalize_scope_ids_without_warning(self, scope_ids, expected) -> None:
+        # GIVEN scope_ids is None, or a list or a tuple without duplicates
+        # WHEN I normalize it
+        result = _normalize_scope_ids("syn1", scope_ids, self.logger)
+        # THEN the result is a new list with the same IDs in the same order
+        assert result == expected
+        assert isinstance(result, list)
+        # AND no warning is logged
+        self.logger.warning.assert_not_called()
+
+    def test_normalize_scope_ids_removes_duplicates(self) -> None:
+        # GIVEN scope_ids with duplicate IDs
+        scope_ids = ["syn3", "syn2", "syn3", "syn4", "syn2", "syn3"]
+        # WHEN I normalize it
+        result = _normalize_scope_ids("syn1", scope_ids, self.logger)
+        # THEN the first occurrence of each ID is kept, in order
+        assert result == ["syn3", "syn2", "syn4"]
+        # AND one warning names each duplicate ID
+        self.logger.warning.assert_called_once()
+        message = self.logger.warning.call_args.args[0]
+        assert "syn3, syn2" in message
+
+    @pytest.mark.parametrize(
+        "scope_ids, expected",
+        [(["syn1", "syn2"], ["syn2"]), (["syn1"], [])],
+        ids=["with_other_ids", "only_folder_id"],
+    )
+    def test_normalize_scope_ids_removes_folder_id(self, scope_ids, expected) -> None:
+        # GIVEN scope_ids that includes the primary folder_id
+        # WHEN I normalize it
+        result = _normalize_scope_ids("syn1", scope_ids, self.logger)
+        # THEN folder_id is removed. An empty result means the current code path is
+        # used
+        assert result == expected
+        # AND a warning names folder_id
+        self.logger.warning.assert_called_once()
+        assert "syn1" in self.logger.warning.call_args.args[0]
+
+    def test_normalize_scope_ids_does_not_change_caller_list(self) -> None:
+        # GIVEN a list from the caller with a duplicate and the folder_id
+        scope_ids = ["syn1", "syn2", "syn2"]
+        # WHEN I normalize it
+        result = _normalize_scope_ids("syn1", scope_ids, self.logger)
+        # THEN the list of the caller is not changed
+        assert scope_ids == ["syn1", "syn2", "syn2"]
+        assert result is not scope_ids
+
+
+class TestGetScopeEntitiesAndPaths:
+    """Test cases for _get_scope_entities_and_paths_async in file_based_metadata_task."""
+
+    @pytest.fixture(autouse=True, scope="function")
+    def init_mock_syn(self) -> None:
+        """Set up test fixtures."""
+        self.mock_syn = Mock(spec=Synapse)
+        self.mock_syn.logger = Mock()
+        self.mock_syn.max_threads = 2
+
+    @patch(f"{MODULE}.get_entity_path", new_callable=AsyncMock)
+    @patch(f"{MODULE}.get_async", new_callable=AsyncMock)
+    async def test_get_scope_entities_and_paths(self, mock_get, mock_get_path) -> None:
+        # GIVEN entities and paths for the primary folder and two scope folders
+        entities = {"syn10": Mock(), "syn20": Mock(), "syn30": Mock()}
+        paths = {
+            "syn10": ["syn4489", "syn1", "syn10"],
+            "syn20": ["syn4489", "syn1", "syn20"],
+            "syn30": ["syn4489", "syn1", "syn20", "syn30"],
+        }
+        mock_get.side_effect = lambda synapse_id, **kwargs: entities[synapse_id]
+        mock_get_path.side_effect = lambda entity_id, **kwargs: {
+            "path": [{"id": header_id} for header_id in paths[entity_id]]
+        }
+
+        # WHEN I get the entities and paths
+        result_entities, result_ancestors = await _get_scope_entities_and_paths_async(
+            "syn10", ["syn20", "syn30"], self.mock_syn
+        )
+
+        # THEN each entity is returned, keyed by ID
+        assert result_entities == entities
+        # AND the ancestors exclude the entity itself
+        assert result_ancestors == {
+            "syn10": ["syn4489", "syn1"],
+            "syn20": ["syn4489", "syn1"],
+            "syn30": ["syn4489", "syn1", "syn20"],
+        }
+        # AND files are not downloaded
+        for get_call in mock_get.call_args_list:
+            assert get_call.kwargs["file_options"].download_file is False
+            assert get_call.kwargs["synapse_client"] is self.mock_syn
+
+    @patch(f"{MODULE}.get_entity_path", new_callable=AsyncMock)
+    @patch(f"{MODULE}.get_async", new_callable=AsyncMock)
+    async def test_get_scope_entities_and_paths_error_goes_to_caller(
+        self, mock_get, mock_get_path
+    ) -> None:
+        # GIVEN a scope ID that Synapse cannot find
+        def _get(synapse_id, **kwargs):
+            if synapse_id == "syn20":
+                raise SynapseHTTPError("Not found", response=Mock(status_code=404))
+            return Mock()
+
+        mock_get.side_effect = _get
+        mock_get_path.return_value = {"path": [{"id": "syn10"}]}
+
+        # WHEN I get the entities and paths
+        # THEN the Synapse error goes to the caller
+        with pytest.raises(SynapseHTTPError, match="Not found"):
+            await _get_scope_entities_and_paths_async("syn10", ["syn20"], self.mock_syn)
+
+
+class TestValidateScopeIdsAreFolders:
+    """Test cases for _validate_scope_ids_are_folders in file_based_metadata_task."""
+
+    def test_validate_scope_ids_are_folders_passes(self) -> None:
+        # GIVEN a Project as the primary entity and Folders in scope_ids
+        entities = {
+            "syn1": Project(id="syn1"),
+            "syn2": Folder(id="syn2"),
+            "syn3": Folder(id="syn3"),
+        }
+        # WHEN I validate the entity types
+        # THEN no error is raised, because the primary entity is not checked
+        _validate_scope_ids_are_folders(entities, ["syn2", "syn3"])
+
+    def test_validate_scope_ids_are_folders_raises(self) -> None:
+        # GIVEN a Project and a File in scope_ids
+        entities = {
+            "syn1": Folder(id="syn1"),
+            "syn2": Project(id="syn2"),
+            "syn3": Folder(id="syn3"),
+            "syn4": File(id="syn4"),
+        }
+        # WHEN I validate the entity types
+        # THEN one ValueError lists each entry that is not a Folder, with its type
+        with pytest.raises(ValueError) as exc_info:
+            _validate_scope_ids_are_folders(entities, ["syn2", "syn3", "syn4"])
+        message = str(exc_info.value)
+        assert "syn2 (Project)" in message
+        assert "syn4 (File)" in message
+        assert "syn3" not in message
+
+
+class TestValidateNoNestedFolders:
+    """Test cases for _validate_no_nested_folders in file_based_metadata_task."""
+
+    def test_validate_no_nested_folders_siblings_pass(self) -> None:
+        # GIVEN sibling folders
+        ancestors = {
+            "syn10": ["syn4489", "syn1"],
+            "syn20": ["syn4489", "syn1"],
+            "syn30": ["syn4489", "syn1"],
+        }
+        # WHEN I validate nesting
+        # THEN no error is raised
+        _validate_no_nested_folders("syn10", ["syn20", "syn30"], ancestors)
+
+    @pytest.mark.parametrize(
+        "ancestors, expected_pairs",
+        [
+            (
+                {
+                    "syn10": ["syn4489", "syn1"],
+                    "syn20": ["syn4489", "syn1"],
+                    "syn30": ["syn4489", "syn1", "syn20"],
+                },
+                ["syn30 is inside syn20"],
+            ),
+            (
+                {
+                    "syn10": ["syn4489", "syn1"],
+                    "syn20": ["syn4489", "syn1", "syn10"],
+                    "syn30": ["syn4489", "syn1"],
+                },
+                ["syn20 is inside syn10"],
+            ),
+            (
+                {
+                    "syn10": ["syn4489", "syn1", "syn30"],
+                    "syn20": ["syn4489", "syn1"],
+                    "syn30": ["syn4489", "syn1"],
+                },
+                ["syn10 is inside syn30"],
+            ),
+            (
+                {
+                    "syn10": ["syn4489", "syn1"],
+                    "syn20": ["syn4489", "syn1", "syn10"],
+                    "syn30": ["syn4489", "syn1", "syn10", "syn20"],
+                },
+                [
+                    "syn20 is inside syn10",
+                    "syn30 is inside syn10",
+                    "syn30 is inside syn20",
+                ],
+            ),
+        ],
+        ids=[
+            "scope_in_scope",
+            "scope_in_primary",
+            "primary_in_scope",
+            "several_pairs",
+        ],
+    )
+    def test_validate_no_nested_folders_raises(self, ancestors, expected_pairs) -> None:
+        # GIVEN folders in the view scope that are nested
+        # WHEN I validate nesting
+        # THEN one ValueError lists each nested folder and the folder that holds it
+        with pytest.raises(ValueError) as exc_info:
+            _validate_no_nested_folders("syn10", ["syn20", "syn30"], ancestors)
+        message = str(exc_info.value)
+        for pair in expected_pairs:
+            assert pair in message
+        assert message.count(" is inside ") == len(expected_pairs)
+        assert "is a Project" not in message
+
+    def test_validate_no_nested_folders_project_primary_explains(self) -> None:
+        # GIVEN a Project as the primary entity and a scope folder inside it
+        ancestors = {
+            "syn10": ["syn4489"],
+            "syn20": ["syn4489", "syn10"],
+        }
+        # WHEN I validate nesting
+        # THEN the ValueError tells that the Project scope already includes it
+        with pytest.raises(ValueError) as exc_info:
+            _validate_no_nested_folders(
+                "syn10", ["syn20"], ancestors, primary_is_project=True
+            )
+        message = str(exc_info.value)
+        assert "syn20 is inside syn10" in message
+        assert "folder_id syn10 is a Project" in message
+        assert "the Project scope already includes it" in message
+
+    def test_validate_no_nested_folders_project_primary_other_nesting(self) -> None:
+        # GIVEN a Project as the primary entity and two nested scope folders
+        # that are not inside the Project
+        ancestors = {
+            "syn10": ["syn4489"],
+            "syn20": ["syn4489", "syn1"],
+            "syn30": ["syn4489", "syn1", "syn20"],
+        }
+        # WHEN I validate nesting
+        # THEN the ValueError does not include the Project explanation
+        with pytest.raises(ValueError) as exc_info:
+            _validate_no_nested_folders(
+                "syn10", ["syn20", "syn30"], ancestors, primary_is_project=True
+            )
+        message = str(exc_info.value)
+        assert "syn30 is inside syn20" in message
+        assert "is a Project" not in message
+
+
+class TestValidateUpdatePermission:
+    """Test cases for _validate_update_permission_async in file_based_metadata_task."""
+
+    @pytest.fixture(autouse=True, scope="function")
+    def init_mock_syn(self) -> None:
+        """Set up test fixtures."""
+        self.mock_syn = Mock(spec=Synapse)
+        self.mock_syn.logger = Mock()
+        self.mock_syn.max_threads = 2
+
+    @patch(f"{MODULE}.get_entity_permissions", new_callable=AsyncMock)
+    async def test_validate_update_permission_passes(
+        self, mock_get_permissions
+    ) -> None:
+        # GIVEN the caller can edit each scope folder
+        mock_get_permissions.return_value = {"canEdit": True}
+        # WHEN I validate UPDATE permission
+        await _validate_update_permission_async(["syn20", "syn30"], self.mock_syn)
+        # THEN each scope folder is checked, and the primary folder is not
+        checked = [c.args[0] for c in mock_get_permissions.call_args_list]
+        assert checked == ["syn20", "syn30"]
+
+    @patch(f"{MODULE}.get_entity_permissions", new_callable=AsyncMock)
+    async def test_validate_update_permission_raises(
+        self, mock_get_permissions
+    ) -> None:
+        # GIVEN the caller cannot edit two of three scope folders
+        permissions = {
+            "syn20": {"canEdit": False},
+            "syn30": {"canEdit": True},
+            "syn40": {},
+        }
+        mock_get_permissions.side_effect = lambda entity_id, **kwargs: permissions[
+            entity_id
+        ]
+        # WHEN I validate UPDATE permission
+        # THEN one SynapseAuthorizationError lists each folder without UPDATE
+        with pytest.raises(SynapseAuthorizationError) as exc_info:
+            await _validate_update_permission_async(
+                ["syn20", "syn30", "syn40"], self.mock_syn
+            )
+        message = str(exc_info.value)
+        assert message.endswith(
+            "you do not have it on these folders in scope_ids: syn20, syn40."
+        )
+
+
+class TestValidateSameEffectiveSchema:
+    """Test cases for _validate_same_effective_schema_async in file_based_metadata_task."""
+
+    @pytest.fixture(autouse=True, scope="function")
+    def init_mock_syn(self) -> None:
+        """Set up test fixtures."""
+        self.mock_syn = Mock(spec=Synapse)
+        self.mock_syn.logger = Mock()
+        self.mock_syn.max_threads = 2
+
+    async def test_validate_same_effective_schema_passes(self) -> None:
+        # GIVEN scope folders with the same schema version as the primary folder
+        primary_binding = _make_binding("100", "org-schema-0.0.1")
+        entities = {
+            "syn10": _make_schema_entity(primary_binding),
+            "syn20": _make_schema_entity(_make_binding("100", "org-schema-0.0.1")),
+            "syn30": _make_schema_entity(_make_binding("100", "org-schema")),
+        }
+        # WHEN I validate the effective schemas
+        result = await _validate_same_effective_schema_async(
+            "syn10", ["syn20", "syn30"], entities, self.mock_syn
+        )
+        # THEN no error is raised and the primary binding is returned
+        assert result is primary_binding
+
+    async def test_validate_same_effective_schema_lists_all_mismatches(self) -> None:
+        # GIVEN a scope folder with a different version, and one with no schema
+        entities = {
+            "syn10": _make_schema_entity(_make_binding("100", "org-schema-0.0.1")),
+            "syn20": _make_schema_entity(_make_binding("101", "org-schema-0.0.2")),
+            "syn30": _make_schema_entity(_make_binding("100", "org-schema-0.0.1")),
+            "syn40": _make_schema_entity(None),
+        }
+        # WHEN I validate the effective schemas
+        # THEN one ValueError lists each mismatch with the $id values
+        with pytest.raises(ValueError) as exc_info:
+            await _validate_same_effective_schema_async(
+                "syn10", ["syn20", "syn30", "syn40"], entities, self.mock_syn
+            )
+        message = str(exc_info.value)
+        assert "syn10 (org-schema-0.0.1)" in message
+        assert "syn20 (org-schema-0.0.2)" in message
+        assert "syn40 (no schema)" in message
+        assert "syn30" not in message
+
+    async def test_validate_same_effective_schema_primary_without_schema(self) -> None:
+        # GIVEN a primary folder with no effective schema
+        entities = {
+            "syn10": _make_schema_entity(None),
+            "syn20": _make_schema_entity(_make_binding("100", "org-schema-0.0.1")),
+        }
+        # WHEN I validate the effective schemas
+        # THEN a ValueError names the primary folder
+        with pytest.raises(ValueError, match="primary folder syn10 has no effective"):
+            await _validate_same_effective_schema_async(
+                "syn10", ["syn20"], entities, self.mock_syn
+            )
+        # AND the scope folders are not checked
+        entities["syn20"].get_schema_async.assert_not_awaited()
+
+
+class TestWarnOnSchemaReplacement:
+    """Test cases for _warn_on_schema_replacement_async in file_based_metadata_task."""
+
+    NEW_URI = "org.name-schema.name-0.0.2"
+    OLD_ID = "other.org-other.schema-0.0.1"
+
+    @pytest.fixture(autouse=True, scope="function")
+    def init_mock_syn(self) -> None:
+        """Set up test fixtures."""
+        self.mock_syn = Mock(spec=Synapse)
+        self.mock_syn.logger = Mock()
+        self.mock_syn.max_threads = 2
+
+    async def test_warn_on_schema_replacement_lists_direct_bindings(self) -> None:
+        # GIVEN two scope folders with a different schema bound directly to them
+        # AND one scope folder that has no schema
+        entities = {
+            "syn20": _make_schema_entity(_make_binding("1", self.OLD_ID, 20)),
+            "syn30": _make_schema_entity(None),
+            "syn40": _make_schema_entity(_make_binding("2", self.OLD_ID, 40)),
+        }
+        # WHEN I check for a schema replacement
+        await _warn_on_schema_replacement_async(
+            ["syn20", "syn30", "syn40"], entities, self.NEW_URI, self.mock_syn
+        )
+        # THEN one warning lists each folder with a direct binding and its $id
+        self.mock_syn.logger.warning.assert_called_once()
+        message = self.mock_syn.logger.warning.call_args[0][0]
+        assert f"syn20 ({self.OLD_ID})" in message
+        assert f"syn40 ({self.OLD_ID})" in message
+        assert "syn30" not in message
+
+    @pytest.mark.parametrize(
+        "binding, schema_uri",
+        [
+            (_make_binding("1", OLD_ID, 1), NEW_URI),
+            (_make_binding("1", NEW_URI, 20), NEW_URI),
+            (
+                _make_binding("1", "org.name-schema.name-0.0.1", 20),
+                "org.name-schema.name",
+            ),
+        ],
+        ids=["inherited_binding", "same_schema_version", "same_schema_no_version"],
+    )
+    async def test_warn_on_schema_replacement_no_warning(
+        self, binding, schema_uri
+    ) -> None:
+        # GIVEN a scope folder whose binding is inherited, or is the same schema
+        entities = {"syn20": _make_schema_entity(binding)}
+        # WHEN I check for a schema replacement
+        await _warn_on_schema_replacement_async(
+            ["syn20"], entities, schema_uri, self.mock_syn
+        )
+        # THEN no warning is logged
+        self.mock_syn.logger.warning.assert_not_called()
+
+    async def test_warn_on_schema_replacement_error_goes_to_caller(self) -> None:
+        # GIVEN a scope folder whose schema call gives a Synapse error that is not
+        # a 404
+        entity = Mock()
+        entity.get_schema_async = AsyncMock(
+            side_effect=SynapseHTTPError("Server error", response=Mock(status_code=500))
+        )
+        # WHEN I check for a schema replacement
+        # THEN the error goes to the caller
+        with pytest.raises(SynapseHTTPError, match="Server error"):
+            await _warn_on_schema_replacement_async(
+                ["syn20"], {"syn20": entity}, self.NEW_URI, self.mock_syn
+            )
+
+
+class TestGetEffectiveSchemaOrNone:
+    """Test cases for _get_effective_schema_async in file_based_metadata_task."""
+
+    @pytest.fixture(autouse=True, scope="function")
+    def init_mock_syn(self) -> None:
+        """Set up test fixtures."""
+        self.mock_syn = Mock(spec=Synapse)
+        self.mock_syn.logger = Mock()
+
+    async def test_get_effective_schema_returns_binding(self) -> None:
+        # GIVEN an entity with an effective schema
+        binding = _make_binding("100", "org-schema-0.0.1")
+        entity = _make_schema_entity(binding)
+        # WHEN I get the effective schema
+        result = await _get_effective_schema_async(entity, self.mock_syn)
+        # THEN the binding is returned
+        assert result is binding
+        entity.get_schema_async.assert_awaited_once_with(synapse_client=self.mock_syn)
+
+    async def test_get_effective_schema_404_returns_none(self) -> None:
+        # GIVEN an entity that gives a 404 for its effective schema
+        entity = _make_schema_entity(None)
+        # WHEN I get the effective schema
+        # THEN None is returned
+        assert await _get_effective_schema_async(entity, self.mock_syn) is None
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            SynapseHTTPError("Forbidden", response=Mock(status_code=403)),
+            SynapseHTTPError("No response"),
+        ],
+        ids=["not_404", "no_response"],
+    )
+    async def test_get_effective_schema_error_goes_to_caller(self, error) -> None:
+        # GIVEN an entity that gives a Synapse error that is not a 404
+        entity = Mock()
+        entity.get_schema_async = AsyncMock(side_effect=error)
+        # WHEN I get the effective schema
+        # THEN the Synapse error goes to the caller
+        with pytest.raises(SynapseHTTPError) as exc_info:
+            await _get_effective_schema_async(entity, self.mock_syn)
+        assert exc_info.value is error
+
+
+def _make_acl(entries: dict) -> dict:
+    """Make an ACL dict from a map of principal ID to a list of access types."""
+    return {
+        "resourceAccess": [
+            {"principalId": principal_id, "accessType": access_types}
+            for principal_id, access_types in entries.items()
+        ]
+    }
+
+
+class TestPrincipalsWithAccess:
+    """Test cases for _principals_with_access in file_based_metadata_task."""
+
+    def test_principals_with_access(self) -> None:
+        # GIVEN an ACL with str and int principal IDs
+        acl = _make_acl({"10": ["READ", "UPDATE"], 20: ["READ"], 30: ["DELETE"]})
+        # WHEN I get the principals for each access type
+        # THEN the IDs are int, and other access types are ignored
+        assert _principals_with_access(acl, "READ") == {10, 20}
+        assert _principals_with_access(acl, "UPDATE") == {10}
+        assert _principals_with_access({}, "READ") == set()
+
+
+class TestJoinPrincipalIds:
+    """Test cases for _join_principal_ids in file_based_metadata_task."""
+
+    @pytest.mark.parametrize(
+        "principal_ids, expected",
+        [
+            (set(), ""),
+            ({10}, "10"),
+            ({3498765, 10, 273948}, "10, 273948, 3498765"),
+        ],
+        ids=["empty", "one_id", "sorted_as_numbers"],
+    )
+    def test_join_principal_ids(self, principal_ids, expected) -> None:
+        # GIVEN a set of principal IDs
+        # WHEN I join the IDs
+        # THEN the IDs are sorted as numbers and separated by a comma and a space
+        assert _join_principal_ids(principal_ids) == expected
+
+
+class TestWarnOnAclMismatch:
+    """Test cases for the permissions warning in file_based_metadata_task."""
+
+    PUBLIC = "1111"
+    AUTHENTICATED = "2222"
+
+    @pytest.fixture(autouse=True, scope="function")
+    def init_mocks(self):
+        """Patch the realm and the ACL services for each test."""
+        self.mock_syn = Mock(spec=Synapse)
+        self.mock_syn.logger = Mock()
+        self.mock_syn.max_threads = 2
+        self.benefactors: dict[str, str] = {}
+        self.acls: dict[str, Any] = {}
+
+        def _benefactor(entity_id, **kwargs):
+            return Mock(id=self.benefactors[entity_id])
+
+        def _acl(entity_id, **kwargs):
+            acl = self.acls[entity_id]
+            if isinstance(acl, Exception):
+                raise acl
+            return acl
+
+        with (
+            patch(f"{MODULE}.RealmPrincipals") as mock_realm_cls,
+            patch(
+                f"{MODULE}.get_entity_benefactor",
+                new_callable=AsyncMock,
+                side_effect=_benefactor,
+            ) as mock_benefactor,
+            patch(
+                f"{MODULE}.get_entity_acl", new_callable=AsyncMock, side_effect=_acl
+            ) as mock_acl,
+        ):
+            mock_realm_cls.return_value.get_async = AsyncMock(
+                return_value=Mock(
+                    public_group=self.PUBLIC, authenticated_users=self.AUTHENTICATED
+                )
+            )
+            self.mock_realm_cls = mock_realm_cls
+            self.mock_benefactor = mock_benefactor
+            self.mock_acl = mock_acl
+            yield
+
+    def _warning_message(self) -> str:
+        self.mock_syn.logger.warning.assert_called_once()
+        return self.mock_syn.logger.warning.call_args.args[0]
+
+    async def test_same_benefactor_makes_no_acl_call_for_scope(self) -> None:
+        # GIVEN scope folders that inherit from the benefactor of the primary folder
+        self.benefactors = {"syn100": "syn1", "syn400": "syn1", "syn500": "syn1"}
+        self.acls = {"syn1": _make_acl({10: ["READ", "UPDATE"]})}
+        # WHEN I check the ACLs
+        await _warn_on_acl_mismatch_async("syn100", ["syn400", "syn500"], self.mock_syn)
+        # THEN only the ACL of the primary benefactor is read
+        assert [c.args[0] for c in self.mock_acl.call_args_list] == ["syn1"]
+        # AND no warning is logged
+        self.mock_syn.logger.warning.assert_not_called()
+
+    async def test_finds_both_problems(self) -> None:
+        # GIVEN a scope folder where a primary editor has no UPDATE, and a scope
+        # folder where a scope editor has no READ on the primary folder
+        self.benefactors = {"syn100": "syn100", "syn400": "syn400", "syn500": "syn500"}
+        self.acls = {
+            "syn100": _make_acl({10: ["READ", "UPDATE"], 3412345: ["READ", "UPDATE"]}),
+            "syn400": _make_acl({10: ["READ", "UPDATE"], 3412345: ["READ"]}),
+            "syn500": _make_acl(
+                {10: ["READ", "UPDATE"], 3412345: ["UPDATE"], 3498765: ["UPDATE"]}
+            ),
+        }
+        # WHEN I check the ACLs
+        await _warn_on_acl_mismatch_async("syn100", ["syn400", "syn500"], self.mock_syn)
+        # THEN one warning in the design format lists each problem
+        assert self._warning_message() == (
+            "Some folders in scope do not give access to the same principals as the "
+            "primary folder syn100. The grid may not work for some users:\n"
+            "  syn400: principals 3412345 have UPDATE on the primary folder syn100 "
+            "but not on syn400. They cannot save rows for files in syn400. To fix, "
+            "give them UPDATE on syn400.\n"
+            "  syn500: principals 3498765 have UPDATE on syn500 but no READ on the "
+            "primary folder syn100. They cannot open the grid. To fix, give them "
+            "READ on syn100."
+        )
+
+    async def test_unreadable_scope_acl_is_skipped(self) -> None:
+        # GIVEN a scope folder whose ACL cannot be read, and one with a problem
+        self.benefactors = {"syn100": "syn100", "syn400": "syn400", "syn500": "syn500"}
+        self.acls = {
+            "syn100": _make_acl({10: ["READ", "UPDATE"]}),
+            "syn400": SynapseHTTPError("Forbidden", response=Mock(status_code=403)),
+            "syn500": _make_acl({}),
+        }
+        # WHEN I check the ACLs
+        # THEN no exception is raised
+        await _warn_on_acl_mismatch_async("syn100", ["syn400", "syn500"], self.mock_syn)
+        # AND the unreadable folder is skipped, but the other folder is reported
+        message = self._warning_message()
+        assert "syn400" not in message
+        assert "They cannot save rows for files in syn500." in message
+        self.mock_syn.logger.debug.assert_called_once()
+
+    async def test_unreadable_primary_acl_skips_the_check(self) -> None:
+        # GIVEN a primary folder whose ACL cannot be read
+        self.benefactors = {"syn100": "syn100", "syn400": "syn400"}
+        self.acls = {
+            "syn100": SynapseHTTPError("Forbidden", response=Mock(status_code=403)),
+            "syn400": _make_acl({}),
+        }
+        # WHEN I check the ACLs
+        # THEN no exception is raised, and no scope folder is checked
+        await _warn_on_acl_mismatch_async("syn100", ["syn400"], self.mock_syn)
+        self.mock_syn.logger.warning.assert_not_called()
+        assert [c.args[0] for c in self.mock_acl.call_args_list] == ["syn100"]
+
+    async def test_unreadable_realm_principals_does_not_raise(self) -> None:
+        # GIVEN realm principals that cannot be read, and a scope folder with a
+        # problem
+        self.mock_realm_cls.return_value.get_async.side_effect = SynapseHTTPError(
+            "Service Unavailable", response=Mock(status_code=503)
+        )
+        self.benefactors = {"syn100": "syn100", "syn400": "syn400"}
+        self.acls = {
+            "syn100": _make_acl({10: ["READ", "UPDATE"]}),
+            "syn400": _make_acl({}),
+        }
+        # WHEN I check the ACLs
+        # THEN no exception is raised
+        await _warn_on_acl_mismatch_async("syn100", ["syn400"], self.mock_syn)
+        # AND the check continues, and the problem is reported
+        assert "They cannot save rows for files in syn400." in self._warning_message()
+        # AND a debug message is logged for the realm principals
+        self.mock_syn.logger.debug.assert_called_once()
+        assert "realm principals" in self.mock_syn.logger.debug.call_args.args[0]
+
+
+class TestGetEveryonePrincipalIds:
+    """Test cases for _get_everyone_principal_ids_async in file_based_metadata_task."""
+
+    @pytest.mark.parametrize(
+        "public_group, authenticated_users, expected",
+        [
+            ("1111", "2222", {1111, 2222}),
+            (1111, None, {1111}),
+            (None, None, set()),
+        ],
+        ids=["both_as_str", "authenticated_missing", "both_missing"],
+    )
+    async def test_get_everyone_principal_ids(
+        self, public_group, authenticated_users, expected
+    ) -> None:
+        # GIVEN a realm that gives the public and authenticated principal IDs
+        mock_syn = Mock(spec=Synapse)
+        with patch(f"{MODULE}.RealmPrincipals") as mock_realm_cls:
+            mock_realm_cls.return_value.get_async = AsyncMock(
+                return_value=Mock(
+                    public_group=public_group, authenticated_users=authenticated_users
+                )
+            )
+            # WHEN I get the everyone principal IDs
+            result = await _get_everyone_principal_ids_async(syn=mock_syn)
+        # THEN the IDs are int, and a missing ID is left out
+        assert result == expected
+        mock_realm_cls.return_value.get_async.assert_awaited_once_with(
+            synapse_client=mock_syn
+        )
+
+
+class TestGetPrimaryAcl:
+    """Test cases for _get_primary_acl_async in file_based_metadata_task."""
+
+    @pytest.fixture(autouse=True, scope="function")
+    def init_mocks(self):
+        """Patch the ACL services for each test."""
+        self.mock_syn = Mock(spec=Synapse)
+        self.mock_syn.logger = Mock()
+        with (
+            patch(
+                f"{MODULE}.get_entity_benefactor",
+                new_callable=AsyncMock,
+                return_value=Mock(id="syn1"),
+            ) as mock_benefactor,
+            patch(f"{MODULE}.get_entity_acl", new_callable=AsyncMock) as mock_acl,
+        ):
+            self.mock_benefactor = mock_benefactor
+            self.mock_acl = mock_acl
+            yield
+
+    async def test_returns_benefactor_and_acl(self) -> None:
+        # GIVEN a primary folder with a readable ACL on its benefactor
+        acl = _make_acl({10: ["READ"]})
+        self.mock_acl.return_value = acl
+        # WHEN I get the primary ACL
+        result = await _get_primary_acl_async(folder_id="syn100", syn=self.mock_syn)
+        # THEN the benefactor ID and the ACL of the benefactor are returned
+        assert result == ("syn1", acl)
+        self.mock_benefactor.assert_awaited_once_with(
+            "syn100", synapse_client=self.mock_syn
+        )
+        self.mock_acl.assert_awaited_once_with("syn1", synapse_client=self.mock_syn)
+        self.mock_syn.logger.debug.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "failing_call", ["benefactor", "acl"], ids=["benefactor", "acl"]
+    )
+    async def test_unreadable_returns_none(self, failing_call) -> None:
+        # GIVEN a primary folder whose benefactor or ACL cannot be read
+        error = SynapseHTTPError("Forbidden", response=Mock(status_code=403))
+        if failing_call == "benefactor":
+            self.mock_benefactor.side_effect = error
+        else:
+            self.mock_acl.side_effect = error
+        # WHEN I get the primary ACL
+        result = await _get_primary_acl_async(folder_id="syn100", syn=self.mock_syn)
+        # THEN None is returned, and a debug message is logged
+        assert result is None
+        self.mock_syn.logger.debug.assert_called_once()
+        assert "primary folder syn100" in self.mock_syn.logger.debug.call_args.args[0]
+
+
+class TestGetScopeAcl:
+    """Test cases for _get_scope_acl_async in file_based_metadata_task."""
+
+    @pytest.fixture(autouse=True, scope="function")
+    def init_mocks(self):
+        """Patch the ACL services for each test."""
+        self.mock_syn = Mock(spec=Synapse)
+        self.mock_syn.logger = Mock()
+        with (
+            patch(
+                f"{MODULE}.get_entity_benefactor",
+                new_callable=AsyncMock,
+                return_value=Mock(id="syn4"),
+            ) as mock_benefactor,
+            patch(f"{MODULE}.get_entity_acl", new_callable=AsyncMock) as mock_acl,
+        ):
+            self.mock_benefactor = mock_benefactor
+            self.mock_acl = mock_acl
+            yield
+
+    async def test_different_benefactor_returns_acl(self) -> None:
+        # GIVEN a scope folder with a different benefactor from the primary folder
+        acl = _make_acl({10: ["UPDATE"]})
+        self.mock_acl.return_value = acl
+        # WHEN I get the scope ACL
+        result = await _get_scope_acl_async(
+            scope_id="syn400", primary_benefactor_id="syn1", syn=self.mock_syn
+        )
+        # THEN the ACL of the scope benefactor is returned
+        assert result == acl
+        self.mock_benefactor.assert_awaited_once_with(
+            "syn400", synapse_client=self.mock_syn
+        )
+        self.mock_acl.assert_awaited_once_with("syn4", synapse_client=self.mock_syn)
+
+    async def test_same_benefactor_returns_none_without_acl_call(self) -> None:
+        # GIVEN a scope folder with the same benefactor as the primary folder
+        # WHEN I get the scope ACL
+        result = await _get_scope_acl_async(
+            scope_id="syn400", primary_benefactor_id="syn4", syn=self.mock_syn
+        )
+        # THEN None is returned, and the ACL is not read
+        assert result is None
+        self.mock_acl.assert_not_awaited()
+        self.mock_syn.logger.debug.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "failing_call", ["benefactor", "acl"], ids=["benefactor", "acl"]
+    )
+    async def test_unreadable_returns_none(self, failing_call) -> None:
+        # GIVEN a scope folder whose benefactor or ACL cannot be read
+        error = SynapseHTTPError("Forbidden", response=Mock(status_code=403))
+        if failing_call == "benefactor":
+            self.mock_benefactor.side_effect = error
+        else:
+            self.mock_acl.side_effect = error
+        # WHEN I get the scope ACL
+        result = await _get_scope_acl_async(
+            scope_id="syn400", primary_benefactor_id="syn1", syn=self.mock_syn
+        )
+        # THEN None is returned, and a debug message is logged
+        assert result is None
+        self.mock_syn.logger.debug.assert_called_once()
+        assert "folder syn400" in self.mock_syn.logger.debug.call_args.args[0]
+
+
+class TestFindAclMismatchProblems:
+    """Test cases for _find_acl_mismatch_problems in file_based_metadata_task."""
+
+    EVERYONE = {1111, 2222}
+    CANNOT_SAVE = (
+        "  syn400: principals {ids} have UPDATE on the primary folder syn100 but "
+        "not on syn400. They cannot save rows for files in syn400. To fix, give "
+        "them UPDATE on syn400."
+    )
+    CANNOT_OPEN = (
+        "  syn400: principals {ids} have UPDATE on syn400 but no READ on the "
+        "primary folder syn100. They cannot open the grid. To fix, give them READ "
+        "on syn100."
+    )
+
+    @pytest.mark.parametrize(
+        "primary_acl, scope_acl, expected",
+        [
+            (
+                {10: ["READ", "UPDATE"]},
+                {10: ["READ", "UPDATE"]},
+                [],
+            ),
+            (
+                {10: ["READ", "UPDATE"], 30: ["UPDATE"], 20: ["UPDATE"]},
+                {10: ["UPDATE"]},
+                [CANNOT_SAVE.format(ids="20, 30")],
+            ),
+            (
+                {10: ["READ", "UPDATE"]},
+                {10: ["UPDATE"], 3498765: ["UPDATE"]},
+                [CANNOT_OPEN.format(ids="3498765")],
+            ),
+            (
+                {10: ["READ", "UPDATE"], 20: ["UPDATE"]},
+                {10: ["UPDATE"], 30: ["UPDATE"]},
+                [CANNOT_SAVE.format(ids="20"), CANNOT_OPEN.format(ids="30")],
+            ),
+            (
+                {"1111": ["READ"]},
+                {3498765: ["UPDATE"]},
+                [],
+            ),
+            (
+                {2222: ["READ"], 20: ["UPDATE"]},
+                {3498765: ["UPDATE"]},
+                [CANNOT_SAVE.format(ids="20")],
+            ),
+            (
+                {"10": ["READ", "UPDATE"]},
+                {10: ["UPDATE", "DELETE"], 40: ["DELETE"]},
+                [],
+            ),
+            (
+                {1111: ["READ"], 20: ["UPDATE"], 30: ["UPDATE"]},
+                {"1111": ["UPDATE"]},
+                [],
+            ),
+            (
+                {10: ["READ", "UPDATE"], 20: ["UPDATE"]},
+                {2222: ["UPDATE"], 3498765: ["UPDATE"]},
+                [CANNOT_OPEN.format(ids="2222, 3498765")],
+            ),
+        ],
+        ids=[
+            "no_problem",
+            "cannot_save_sorted",
+            "cannot_open",
+            "both_problems_save_first",
+            "public_read_hides_cannot_open",
+            "authenticated_read_keeps_cannot_save",
+            "str_int_ids_equal_and_other_access_ignored",
+            "public_update_on_scope_hides_cannot_save",
+            "authenticated_update_on_scope_hides_cannot_save_keeps_cannot_open",
+        ],
+    )
+    def test_find_acl_mismatch_problems(self, primary_acl, scope_acl, expected) -> None:
+        # GIVEN the ACLs of a primary folder and of a scope folder
+        # WHEN I find the problems
+        result = _find_acl_mismatch_problems(
+            folder_id="syn100",
+            primary_acl=_make_acl(primary_acl),
+            scope_id="syn400",
+            scope_acl=_make_acl(scope_acl),
+            everyone_ids=self.EVERYONE,
+        )
+        # THEN one line is given for each problem, in the expected order
+        assert result == expected
+
+
+class TestPrincipalsWithoutAccess:
+    """Test cases for _principals_without_access in file_based_metadata_task."""
+
+    EVERYONE = {1111, 2222}
+
+    @pytest.mark.parametrize(
+        "principals, access_holders, expected",
+        [
+            ({10, 20, 30}, {10}, {20, 30}),
+            ({10, 20}, {10, 20, 40}, set()),
+            (set(), {10}, set()),
+            ({10, 20}, set(), {10, 20}),
+            ({10, 20}, {1111}, set()),
+            ({10, 20}, {2222, 10}, set()),
+        ],
+        ids=[
+            "some_principals_lack_access",
+            "all_principals_have_access",
+            "no_principals",
+            "no_access_holders",
+            "public_has_access",
+            "authenticated_users_have_access",
+        ],
+    )
+    def test_principals_without_access(
+        self, principals, access_holders, expected
+    ) -> None:
+        # GIVEN principals to check and the principals that have the access
+        # WHEN I get the principals without the access
+        result = _principals_without_access(
+            principals=principals,
+            access_holders=access_holders,
+            everyone_ids=self.EVERYONE,
+        )
+        # THEN only the principals that do not have the access are given
+        assert result == expected
+
+
+class TestValidateScope:
+    """Test cases for _validate_scope in file_based_metadata_task."""
+
+    @pytest.fixture(autouse=True, scope="function")
+    def init_mocks(self):
+        """Patch each validation helper and record the call order."""
+        self.mock_syn = Mock(spec=Synapse)
+        self.mock_syn.logger = Mock()
+        self.entities = {"syn10": Mock(), "syn20": Mock()}
+        self.ancestors = {"syn10": ["syn1"], "syn20": ["syn1"]}
+        self.manager = Mock()
+        with (
+            patch(
+                f"{MODULE}._get_scope_entities_and_paths_async",
+                return_value=(self.entities, self.ancestors),
+            ) as get_paths,
+            patch(f"{MODULE}._validate_scope_ids_are_folders") as are_folders,
+            patch(f"{MODULE}._validate_no_nested_folders") as not_nested,
+            patch(f"{MODULE}._validate_update_permission_async") as permission,
+            patch(f"{MODULE}._validate_same_effective_schema_async") as same_schema,
+            patch(f"{MODULE}._warn_on_schema_replacement_async") as replacement,
+            patch(f"{MODULE}._warn_on_acl_mismatch_async") as acl,
+        ):
+            for name, helper in [
+                ("get_paths", get_paths),
+                ("are_folders", are_folders),
+                ("not_nested", not_nested),
+                ("permission", permission),
+                ("same_schema", same_schema),
+                ("replacement", replacement),
+                ("acl", acl),
+            ]:
+                self.manager.attach_mock(helper, name)
+            yield
+
+    def _call_names(self) -> list[str]:
+        return [c[0] for c in self.manager.mock_calls]
+
+    @pytest.mark.parametrize(
+        "schema_uri, expected_checks",
+        [
+            ("org-schema-0.0.1", ["permission", "replacement"]),
+            (None, ["same_schema"]),
+        ],
+        ids=["with_schema_uri", "without_schema_uri"],
+    )
+    def test_validate_scope_runs_checks_in_order(
+        self, schema_uri, expected_checks
+    ) -> None:
+        # GIVEN a primary folder and one scope folder
+        # WHEN I validate the scope
+        result = _validate_scope("syn10", ["syn20"], schema_uri, self.mock_syn)
+        # THEN the entities are returned for the bind step
+        assert result is self.entities
+        # AND the checks run in the design order. The schema checks that run
+        # depend on schema_uri
+        assert self._call_names() == [
+            "get_paths",
+            "are_folders",
+            "not_nested",
+            *expected_checks,
+            "acl",
+        ]
+
+    def test_validate_scope_error_stops_later_checks(self) -> None:
+        # GIVEN a scope entry that is not a Folder
+        self.manager.are_folders.side_effect = ValueError("not a Folder")
+        # WHEN I validate the scope
+        # THEN the error goes to the caller
+        with pytest.raises(ValueError, match="not a Folder"):
+            _validate_scope("syn10", ["syn20"], "org-schema-0.0.1", self.mock_syn)
+        # AND no later check runs
+        assert self._call_names() == ["get_paths", "are_folders"]
+
+
+class TestBindSchemaToScopeFolders:
+    """Test cases for _bind_schema_to_scope_folders in file_based_metadata_task."""
+
+    @pytest.fixture(autouse=True, scope="function")
+    def init_mocks(self) -> None:
+        """Set up test fixtures."""
+        self.mock_syn = Mock(spec=Synapse)
+        self.mock_syn.logger = Mock()
+        self.entities = {"syn20": Mock(), "syn30": Mock(), "syn40": Mock()}
+
+    def _bind(self, enable_derived_annotations: bool = False) -> None:
+        _bind_schema_to_scope_folders(
+            folder_id="syn10",
+            scope_ids=["syn20", "syn30", "syn40"],
+            scope_entities=self.entities,
+            schema_uri="org-schema-0.0.1",
+            enable_derived_annotations=enable_derived_annotations,
+            entity_view_id="syn99",
+            syn=self.mock_syn,
+        )
+
+    @pytest.mark.parametrize("enable_derived_annotations", [True, False])
+    def test_bind_schema_to_scope_folders_binds_each(
+        self, enable_derived_annotations
+    ) -> None:
+        # GIVEN three scope folders
+        # WHEN I bind the schema
+        self._bind(enable_derived_annotations)
+        # THEN each folder is bound with the same enable_derived_annotations
+        for entity in self.entities.values():
+            entity.bind_schema.assert_called_once_with(
+                json_schema_uri="org-schema-0.0.1",
+                enable_derived_annotations=enable_derived_annotations,
+                synapse_client=self.mock_syn,
+            )
+
+    def test_bind_schema_to_scope_folders_stops_at_first_failure(self) -> None:
+        # GIVEN a scope folder where the bind fails
+        original = SynapseHTTPError("Forbidden", response=Mock(status_code=403))
+        self.entities["syn30"].bind_schema.side_effect = original
+        # WHEN I bind the schema
+        with pytest.raises(SynapseError) as exc_info:
+            self._bind()
+        # THEN the loop stops, and the next folder is not bound
+        self.entities["syn40"].bind_schema.assert_not_called()
+        # AND the message names the primary folder, the bound folders, the folders
+        # that are not bound and the EntityView
+        message = str(exc_info.value)
+        assert "primary folder syn10" in message
+        assert "in scope_ids: syn20." in message
+        assert "not bound to: syn30, syn40." in message
+        assert "EntityView syn99" in message
+        # AND the original exception is chained
+        assert exc_info.value.__cause__ is original
+
+    def test_bind_schema_to_scope_folders_first_folder_fails(self) -> None:
+        # GIVEN the first scope folder fails
+        self.entities["syn20"].bind_schema.side_effect = Exception("boom")
+        # WHEN I bind the schema
+        with pytest.raises(SynapseError) as exc_info:
+            self._bind()
+        # THEN the message says that only the primary folder is bound
+        message = str(exc_info.value)
+        assert "primary folder syn10. The schema" in message
+        assert "not bound to: syn20, syn30, syn40." in message
+
+
+class TestCreateFileBasedMetadataTaskScope:
+    """Test cases for scope_ids in create_file_based_metadata_task."""
+
+    VIEW_ID = "syn99"
+
+    @pytest.fixture(autouse=True, scope="function")
+    def init_mocks(self):
+        """Patch the Synapse calls and record the order of steps."""
+        self.mock_syn = Mock(spec=Synapse)
+        self.mock_syn.logger = Mock()
+        self.entities = {"syn10": Mock(), "syn20": Mock(), "syn30": Mock()}
+        self.manager = Mock()
+        with (
+            patch(f"{MODULE}.Synapse.get_client", return_value=self.mock_syn),
+            patch(f"{MODULE}.Folder") as folder_cls,
+            patch(f"{MODULE}._validate_scope", return_value=self.entities) as validate,
+            patch(
+                f"{MODULE}._create_json_schema_entity_view",
+                return_value=Mock(id=self.VIEW_ID),
+            ) as create_view,
+            patch(f"{MODULE}._bind_schema_to_scope_folders") as bind_scope,
+            patch(f"{MODULE}.get"),
+            patch(f"{MODULE}.project_id_from_entity_id", return_value="syn1"),
+            patch(f"{MODULE}.CurationTask") as task_cls,
+            patch(f"{MODULE}.create_or_update_wiki_with_entity_view") as wiki,
+        ):
+            folder_cls.return_value.get.return_value = folder_cls.return_value
+            task_cls.return_value.store.return_value = Mock(task_id="task1")
+            self.manager.attach_mock(validate, "validate")
+            self.manager.attach_mock(
+                folder_cls.return_value.bind_schema, "bind_primary"
+            )
+            self.manager.attach_mock(create_view, "create_view")
+            self.manager.attach_mock(bind_scope, "bind_scope")
+            self.manager.attach_mock(task_cls.return_value.store, "store_task")
+            self.manager.attach_mock(wiki, "wiki")
+            self.task_cls = task_cls
+            yield
+
+    def _create(self, **kwargs) -> Any:
+        params = dict(
+            folder_id="syn10",
+            curation_task_name="Task",
+            instructions="Do it",
+            attach_wiki=True,
+            return_entities=True,
+            synapse_client=self.mock_syn,
+        )
+        params.update(kwargs)
+        return create_file_based_metadata_task(**params)
+
+    def _steps(self) -> list[str]:
+        return [c[0] for c in self.manager.mock_calls]
+
+    @pytest.mark.parametrize(
+        "scope_ids",
+        [None, [], ["syn10"]],
+        ids=["omitted", "empty", "only_folder_id"],
+    )
+    def test_no_scope_uses_current_code_path(self, scope_ids) -> None:
+        # GIVEN scope_ids that gives an empty local list
+        # WHEN I create the task with a schema_uri
+        self._create(scope_ids=scope_ids, schema_uri="org-schema-0.0.1")
+        # THEN no scope validation or scope bind is made, and the view scope is
+        # only the primary folder
+        assert self._steps() == ["bind_primary", "create_view", "store_task", "wiki"]
+        assert self.manager.create_view.call_args.kwargs["scope_ids"] == []
+
+    def test_str_scope_ids_raises_before_any_call(self) -> None:
+        # GIVEN scope_ids as a str
+        # WHEN I create the task
+        # THEN a TypeError is raised before any change in Synapse
+        with pytest.raises(TypeError, match="not a str"):
+            self._create(scope_ids="syn20", schema_uri="org-schema-0.0.1")
+        assert self._steps() == []
+
+    def test_scope_with_schema_uri_order(self) -> None:
+        # GIVEN two scope folders, a duplicate and the primary folder
+        # WHEN I create the task with a schema_uri
+        view, task = self._create(
+            scope_ids=["syn20", "syn10", "syn30", "syn20"],
+            schema_uri="org-schema-0.0.1",
+            enable_derived_annotations=True,
+        )
+        # THEN the steps run in the design order
+        assert self._steps() == [
+            "validate",
+            "bind_primary",
+            "create_view",
+            "bind_scope",
+            "store_task",
+            "wiki",
+        ]
+        # AND each step gets the local list of scope IDs
+        local_ids = ["syn20", "syn30"]
+        assert self.manager.validate.call_args.kwargs == dict(
+            folder_id="syn10",
+            scope_ids=local_ids,
+            schema_uri="org-schema-0.0.1",
+            syn=self.mock_syn,
+        )
+        view_kwargs = self.manager.create_view.call_args.kwargs
+        assert view_kwargs["synapse_entity_id"] == "syn10"
+        assert view_kwargs["scope_ids"] == local_ids
+        self.manager.bind_scope.assert_called_once_with(
+            folder_id="syn10",
+            scope_ids=local_ids,
+            scope_entities=self.entities,
+            schema_uri="org-schema-0.0.1",
+            enable_derived_annotations=True,
+            entity_view_id=self.VIEW_ID,
+            syn=self.mock_syn,
+        )
+        # AND the upload folder of the task is the primary folder
+        properties = self.task_cls.call_args.kwargs["task_properties"]
+        assert properties.upload_folder_id == "syn10"
+        assert self.task_cls.call_args.kwargs["project_id"] == "syn1"
+        self.manager.wiki.assert_called_once_with(
+            syn=self.mock_syn, entity_view_id=self.VIEW_ID, owner_id="syn10"
+        )
+
+    def test_scope_without_schema_uri_makes_no_bind(self) -> None:
+        # GIVEN scope folders and no schema_uri
+        # WHEN I create the task
+        self._create(scope_ids=["syn20"])
+        # THEN no schema is bound
+        assert self._steps() == ["validate", "create_view", "store_task", "wiki"]
+
+    def test_validation_error_stops_before_any_change(self) -> None:
+        # GIVEN a scope that does not pass validation
+        self.manager.validate.side_effect = ValueError("nested")
+        # WHEN I create the task
+        with pytest.raises(ValueError, match="nested"):
+            self._create(scope_ids=["syn20"], schema_uri="org-schema-0.0.1")
+        # THEN nothing is bound or stored
+        assert self._steps() == ["validate"]
+
+    def test_view_error_leaves_scope_folders_not_bound(self) -> None:
+        # GIVEN the view cannot be created
+        self.manager.create_view.side_effect = Exception("view failed")
+        # WHEN I create the task
+        with pytest.raises(Exception, match="view failed"):
+            self._create(scope_ids=["syn20"], schema_uri="org-schema-0.0.1")
+        # THEN the scope folders are not bound, and no task is created
+        assert self._steps() == ["validate", "bind_primary", "create_view"]
+
+    def test_scope_bind_error_stops_before_task(self) -> None:
+        # GIVEN a scope bind that fails
+        self.manager.bind_scope.side_effect = SynapseError("bind failed")
+        # WHEN I create the task
+        with pytest.raises(SynapseError, match="bind failed"):
+            self._create(scope_ids=["syn20"], schema_uri="org-schema-0.0.1")
+        # THEN no task and no wiki are created
+        assert self._steps() == [
+            "validate",
+            "bind_primary",
+            "create_view",
+            "bind_scope",
+        ]
