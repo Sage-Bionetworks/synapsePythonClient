@@ -64,14 +64,15 @@ class TestRealm:
         # THEN the list is empty
         assert realm.identity_providers == []
 
-    async def test_get_async(self) -> None:
+    @pytest.mark.parametrize("realm_id", [REALM_ID, int(REALM_ID)])
+    async def test_get_async(self, realm_id: str | int) -> None:
         with patch(
             "synapseclient.models.realm.get_realm",
             new_callable=AsyncMock,
             return_value=REALM_RESPONSE,
         ) as mock_get_realm:
-            # WHEN I get a realm by ID
-            realm = await Realm(id=REALM_ID).get_async(synapse_client=self.syn)
+            # WHEN I get a realm by ID, as a string or as an integer
+            realm = await Realm(id=realm_id).get_async(synapse_client=self.syn)
 
             # THEN the API is called with the ID and the result is filled
             mock_get_realm.assert_awaited_once_with(
@@ -80,8 +81,11 @@ class TestRealm:
             assert realm.name == "Synapse"
             assert len(realm.identity_providers) == 2
 
+    @pytest.mark.parametrize("realm_id", [None, "", "  "])
     @pytest.mark.parametrize("method_name", ["get_async", "get_principals_async"])
-    async def test_method_without_id_raises(self, method_name: str) -> None:
+    async def test_method_without_id_raises(
+        self, method_name: str, realm_id: str | None
+    ) -> None:
         with (
             patch(
                 "synapseclient.models.realm.get_realm", new_callable=AsyncMock
@@ -91,10 +95,10 @@ class TestRealm:
                 new_callable=AsyncMock,
             ) as mock_get_principals,
         ):
-            # WHEN I call the method on a Realm without an ID
+            # WHEN I call the method on a Realm without an ID, or with an empty ID
             # THEN a ValueError is raised and no API call is made
             with pytest.raises(ValueError, match="Realm must have an id"):
-                await getattr(Realm(), method_name)(synapse_client=self.syn)
+                await getattr(Realm(id=realm_id), method_name)(synapse_client=self.syn)
             mock_get_realm.assert_not_awaited()
             mock_get_principals.assert_not_awaited()
 
@@ -182,7 +186,8 @@ class TestRealmPrincipals:
             mock_by_id.assert_not_awaited()
             assert principals == EXPECTED_PRINCIPALS
 
-    async def test_get_async_with_realm_id(self) -> None:
+    @pytest.mark.parametrize("realm_id", [REALM_ID, int(REALM_ID)])
+    async def test_get_async_with_realm_id(self, realm_id: str | int) -> None:
         with (
             patch(
                 "synapseclient.models.realm.get_current_realm_principals",
@@ -194,8 +199,8 @@ class TestRealmPrincipals:
                 return_value=PRINCIPALS_RESPONSE,
             ) as mock_by_id,
         ):
-            # WHEN I get the principals with a realm ID
-            principals = await RealmPrincipals(realm_id=REALM_ID).get_async(
+            # WHEN I get the principals with a realm ID, as a string or as an integer
+            principals = await RealmPrincipals(realm_id=realm_id).get_async(
                 synapse_client=self.syn
             )
 
@@ -205,3 +210,24 @@ class TestRealmPrincipals:
             )
             mock_current.assert_not_awaited()
             assert principals == EXPECTED_PRINCIPALS
+
+    @pytest.mark.parametrize("realm_id", ["", "  "])
+    async def test_get_async_with_empty_realm_id_raises(self, realm_id: str) -> None:
+        with (
+            patch(
+                "synapseclient.models.realm.get_current_realm_principals",
+                new_callable=AsyncMock,
+            ) as mock_current,
+            patch(
+                "synapseclient.models.realm.get_realm_principals",
+                new_callable=AsyncMock,
+            ) as mock_by_id,
+        ):
+            # WHEN I get the principals with an empty realm ID
+            # THEN a ValueError is raised and no API call is made
+            with pytest.raises(ValueError, match="must not be an empty string"):
+                await RealmPrincipals(realm_id=realm_id).get_async(
+                    synapse_client=self.syn
+                )
+            mock_current.assert_not_awaited()
+            mock_by_id.assert_not_awaited()

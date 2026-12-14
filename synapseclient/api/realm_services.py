@@ -2,7 +2,7 @@
 <https://rest-docs.synapse.org/rest/#org.sagebionetworks.repo.web.controller.RealmController>
 """
 
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from synapseclient import Synapse
@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 async def list_realm_ids(
     *,
-    synapse_client: Optional["Synapse"] = None,
+    synapse_client: "Synapse | None" = None,
 ) -> dict[str, Any]:
     """
     List the IDs of the current realms.
@@ -36,7 +36,7 @@ async def list_realm_ids(
 async def get_realm(
     realm_id: str,
     *,
-    synapse_client: Optional["Synapse"] = None,
+    synapse_client: "Synapse | None" = None,
 ) -> dict[str, Any]:
     """
     Retrieve a realm by its ID
@@ -63,7 +63,7 @@ async def get_realm(
 async def get_realm_principals(
     realm_id: str,
     *,
-    synapse_client: Optional["Synapse"] = None,
+    synapse_client: "Synapse | None" = None,
 ) -> dict[str, Any]:
     """
     Retrieve the principals for a realm
@@ -89,7 +89,7 @@ async def get_realm_principals(
 
 async def get_current_realm_principals(
     *,
-    synapse_client: Optional["Synapse"] = None,
+    synapse_client: "Synapse | None" = None,
 ) -> dict[str, Any]:
     """
     Retrieve the principals for a realm. This is the realm of the caller.

@@ -32,7 +32,7 @@ protocols/realm_protocol.py has their signatures.
 """
 
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any
 
 from synapseclient import Synapse
 from synapseclient.api import (
@@ -67,10 +67,10 @@ class IdentityProvider:
             for a SynapseIdentityProvider.
     """
 
-    concrete_type: Optional[str] = None
+    concrete_type: str | None = None
     """Indicates which implementation of IdentityProvider the object represents."""
 
-    provider: Optional[str] = None
+    provider: str | None = None
     """The OAuth provider. None for a SynapseIdentityProvider."""
 
     def fill_from_dict(self, identity_provider: dict[str, Any]) -> "IdentityProvider":
@@ -135,13 +135,13 @@ class Realm(RealmSynchronousProtocol):
         ```
     """
 
-    id: Optional[str] = None
+    id: str | None = None
     """Unique identifier of the realm."""
 
-    name: Optional[str] = None
+    name: str | None = None
     """Unique name of the realm."""
 
-    created_on: Optional[str] = field(default=None, compare=False)
+    created_on: str | None = field(default=None, compare=False)
     """The date this realm was created."""
 
     identity_providers: list[IdentityProvider] = field(
@@ -149,6 +149,12 @@ class Realm(RealmSynchronousProtocol):
     )
     """Identity providers which may be used in the realm. No two realms may share an
     identity provider."""
+
+    def __post_init__(self) -> None:
+        """Converts the id to a string, so that Realm(id=0) and Realm(id="0") are
+        the same."""
+        if self.id is not None:
+            self.id = str(self.id)
 
     def fill_from_dict(self, realm: dict[str, Any]) -> "Realm":
         """
@@ -172,7 +178,7 @@ class Realm(RealmSynchronousProtocol):
     @otel_trace_method(
         method_to_trace_name=lambda self, **kwargs: f"Realm_Get: ID: {self.id}, Name: {self.name}"
     )
-    async def get_async(self, *, synapse_client: Optional[Synapse] = None) -> "Realm":
+    async def get_async(self, *, synapse_client: Synapse | None = None) -> "Realm":
         """
         Gets a realm from Synapse by its ID.
 
@@ -185,7 +191,8 @@ class Realm(RealmSynchronousProtocol):
             The Realm object.
 
         Raises:
-            ValueError: If the Realm object does not have an id.
+            ValueError: If the Realm object does not have an id, or if the id is
+                an empty string.
 
         Example: Get a realm by ID
             &nbsp;
@@ -205,7 +212,7 @@ class Realm(RealmSynchronousProtocol):
             asyncio.run(main())
             ```
         """
-        if not self.id:
+        if self.id is None or not self.id.strip():
             raise ValueError("Realm must have an id to get it from Synapse.")
         response = await get_realm(realm_id=self.id, synapse_client=synapse_client)
         return self.fill_from_dict(response)
@@ -213,7 +220,7 @@ class Realm(RealmSynchronousProtocol):
     @classmethod
     @otel_trace_method(method_to_trace_name=lambda cls, **kwargs: "Realm_List")
     async def list_async(
-        cls, *, synapse_client: Optional[Synapse] = None
+        cls, *, synapse_client: Synapse | None = None
     ) -> list["Realm"]:
         """
         Lists the realms in Synapse. Each Realm object in the result has only its
@@ -252,7 +259,7 @@ class Realm(RealmSynchronousProtocol):
         method_to_trace_name=lambda self, **kwargs: f"Realm_Get_Principals: ID: {self.id}, Name: {self.name}"
     )
     async def get_principals_async(
-        self, *, synapse_client: Optional[Synapse] = None
+        self, *, synapse_client: Synapse | None = None
     ) -> "RealmPrincipals":
         """
         Gets the principals of this realm.
@@ -266,7 +273,8 @@ class Realm(RealmSynchronousProtocol):
             The RealmPrincipals object for this realm.
 
         Raises:
-            ValueError: If the Realm object does not have an id.
+            ValueError: If the Realm object does not have an id, or if the id is
+                an empty string.
 
         Example: Get the principals of a realm
             &nbsp;
@@ -286,7 +294,7 @@ class Realm(RealmSynchronousProtocol):
             asyncio.run(main())
             ```
         """
-        if not self.id:
+        if self.id is None or not self.id.strip():
             raise ValueError("Realm must have an id to get its principals.")
         return await RealmPrincipals(realm_id=self.id).get_async(
             synapse_client=synapse_client
@@ -345,21 +353,27 @@ class RealmPrincipals(RealmPrincipalsSynchronousProtocol):
         ```
     """
 
-    realm_id: Optional[str] = None
+    realm_id: str | None = None
     """ID of the realm with which the principals are associated."""
 
-    anonymous_user: Optional[str] = None
+    anonymous_user: str | None = None
     """The principal id representing an anonymous user in the realm."""
 
-    public_group: Optional[str] = None
+    public_group: str | None = None
     """The principal id representing all users, including unauthenticated ones, in
     the realm."""
 
-    authenticated_users: Optional[str] = None
+    authenticated_users: str | None = None
     """The principal id representing all authenticated users in the realm."""
 
-    administrative_group: Optional[str] = None
+    administrative_group: str | None = None
     """The principal id representing the administrative Group in the realm."""
+
+    def __post_init__(self) -> None:
+        """Converts the realm_id to a string, so that RealmPrincipals(realm_id=0)
+        and RealmPrincipals(realm_id="0") are the same."""
+        if self.realm_id is not None:
+            self.realm_id = str(self.realm_id)
 
     def fill_from_dict(self, principals: dict[str, Any]) -> "RealmPrincipals":
         """
@@ -382,7 +396,7 @@ class RealmPrincipals(RealmPrincipalsSynchronousProtocol):
         method_to_trace_name=lambda self, **kwargs: f"RealmPrincipals_Get: Realm ID: {self.realm_id}"
     )
     async def get_async(
-        self, *, synapse_client: Optional[Synapse] = None
+        self, *, synapse_client: Synapse | None = None
     ) -> "RealmPrincipals":
         """
         Gets the principals of a realm from Synapse. If realm_id is set, the client
@@ -396,6 +410,9 @@ class RealmPrincipals(RealmPrincipalsSynchronousProtocol):
 
         Returns:
             The RealmPrincipals object.
+
+        Raises:
+            ValueError: If realm_id is an empty string.
 
         Example: Get the principals of your realm
             &nbsp;
@@ -416,7 +433,11 @@ class RealmPrincipals(RealmPrincipalsSynchronousProtocol):
             asyncio.run(main())
             ```
         """
-        if self.realm_id:
+        if self.realm_id is not None:
+            if not self.realm_id.strip():
+                raise ValueError(
+                    "RealmPrincipals realm_id must not be an empty string."
+                )
             response = await get_realm_principals(
                 realm_id=self.realm_id, synapse_client=synapse_client
             )
