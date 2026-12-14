@@ -64,14 +64,15 @@ class TestRealm:
         # THEN the list is empty
         assert realm.identity_providers == []
 
-    async def test_get_async(self) -> None:
+    @pytest.mark.parametrize("realm_id", [REALM_ID, int(REALM_ID)])
+    async def test_get_async(self, realm_id: str | int) -> None:
         with patch(
             "synapseclient.models.realm.get_realm",
             new_callable=AsyncMock,
             return_value=REALM_RESPONSE,
         ) as mock_get_realm:
-            # WHEN I get a realm by ID
-            realm = await Realm(id=REALM_ID).get_async(synapse_client=self.syn)
+            # WHEN I get a realm by ID, as a string or as an integer
+            realm = await Realm(id=realm_id).get_async(synapse_client=self.syn)
 
             # THEN the API is called with the ID and the result is filled
             mock_get_realm.assert_awaited_once_with(
@@ -182,7 +183,8 @@ class TestRealmPrincipals:
             mock_by_id.assert_not_awaited()
             assert principals == EXPECTED_PRINCIPALS
 
-    async def test_get_async_with_realm_id(self) -> None:
+    @pytest.mark.parametrize("realm_id", [REALM_ID, int(REALM_ID)])
+    async def test_get_async_with_realm_id(self, realm_id: str | int) -> None:
         with (
             patch(
                 "synapseclient.models.realm.get_current_realm_principals",
@@ -194,8 +196,8 @@ class TestRealmPrincipals:
                 return_value=PRINCIPALS_RESPONSE,
             ) as mock_by_id,
         ):
-            # WHEN I get the principals with a realm ID
-            principals = await RealmPrincipals(realm_id=REALM_ID).get_async(
+            # WHEN I get the principals with a realm ID, as a string or as an integer
+            principals = await RealmPrincipals(realm_id=realm_id).get_async(
                 synapse_client=self.syn
             )
 

@@ -150,6 +150,12 @@ class Realm(RealmSynchronousProtocol):
     """Identity providers which may be used in the realm. No two realms may share an
     identity provider."""
 
+    def __post_init__(self) -> None:
+        """Converts the id to a string, so that Realm(id=0) and Realm(id="0") are
+        the same."""
+        if self.id is not None:
+            self.id = str(self.id)
+
     def fill_from_dict(self, realm: dict[str, Any]) -> "Realm":
         """
         Converts a response from the REST API into this dataclass.
@@ -205,7 +211,7 @@ class Realm(RealmSynchronousProtocol):
             asyncio.run(main())
             ```
         """
-        if not self.id:
+        if self.id is None:
             raise ValueError("Realm must have an id to get it from Synapse.")
         response = await get_realm(realm_id=self.id, synapse_client=synapse_client)
         return self.fill_from_dict(response)
@@ -286,7 +292,7 @@ class Realm(RealmSynchronousProtocol):
             asyncio.run(main())
             ```
         """
-        if not self.id:
+        if self.id is None:
             raise ValueError("Realm must have an id to get its principals.")
         return await RealmPrincipals(realm_id=self.id).get_async(
             synapse_client=synapse_client
@@ -361,6 +367,12 @@ class RealmPrincipals(RealmPrincipalsSynchronousProtocol):
     administrative_group: str | None = None
     """The principal id representing the administrative Group in the realm."""
 
+    def __post_init__(self) -> None:
+        """Converts the realm_id to a string, so that RealmPrincipals(realm_id=0)
+        and RealmPrincipals(realm_id="0") are the same."""
+        if self.realm_id is not None:
+            self.realm_id = str(self.realm_id)
+
     def fill_from_dict(self, principals: dict[str, Any]) -> "RealmPrincipals":
         """
         Converts a response from the REST API into this dataclass.
@@ -416,7 +428,7 @@ class RealmPrincipals(RealmPrincipalsSynchronousProtocol):
             asyncio.run(main())
             ```
         """
-        if self.realm_id:
+        if self.realm_id is not None:
             response = await get_realm_principals(
                 realm_id=self.realm_id, synapse_client=synapse_client
             )
