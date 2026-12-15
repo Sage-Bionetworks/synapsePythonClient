@@ -6,20 +6,62 @@ data is stored. Raising an error here stops data from staying in a storage locat
 the destination doesn't use, and points users to migration instead.
 """
 
-from typing import Optional, Union
+from typing import TYPE_CHECKING
 
 from synapseclient import Synapse
 from synapseclient.api import get_upload_destination
+from synapseclient.api.file_services import get_file_handle_for_download_async
+
+if TYPE_CHECKING:
+    from synapseclient.models import File, RecordSet
+
+
+async def get_data_storage_location_id(
+    entity: "File | RecordSet",
+    *,
+    synapse_client: Synapse | None = None,
+) -> int | str | None:
+    """Get the storage location of the data that a File or RecordSet points to.
+
+    Uses the entity's `file_handle` when it matches `data_file_handle_id`, which is
+    the case after `get` or an upload. Otherwise, retrieves the file handle from
+    Synapse.
+
+    Arguments:
+        entity: The File or RecordSet.
+        synapse_client: If not passed in and caching was not disabled by
+            `Synapse.allow_client_caching(False)` this will use the last created
+            instance from the Synapse class constructor.
+
+    Returns:
+        The storage location ID of the data, or None if the entity has no file
+        handle or the file handle has no storage location (for example, an external
+        URL).
+    """
+    if not entity.data_file_handle_id:
+        return None
+
+    file_handle = entity.file_handle
+    if file_handle and str(file_handle.id) == str(entity.data_file_handle_id):
+        return file_handle.storage_location_id
+
+    response = await get_file_handle_for_download_async(
+        file_handle_id=entity.data_file_handle_id,
+        synapse_id=entity.id,
+        entity_type="FileEntity",
+        synapse_client=synapse_client,
+    )
+    return response.get("fileHandle", {}).get("storageLocationId")
 
 
 async def ensure_same_storage_location(
     *,
     entity_type: str,
     entity_id: str,
-    current_storage_location_id: Optional[Union[int, str]],
+    current_storage_location_id: int | str | None,
     destination_id: str,
     operation: str = "move",
-    synapse_client: Optional[Synapse] = None,
+    synapse_client: Synapse | None = None,
 ) -> None:
     """Raise an error if an entity's storage location differs from the storage
     location that the destination uploads to.

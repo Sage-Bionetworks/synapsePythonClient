@@ -1,6 +1,6 @@
 """Mixin for entities that can report where new uploads to their location are stored."""
 
-from typing import Any, Dict, Optional
+from typing import Any
 
 from synapseclient import Synapse
 from synapseclient.api.entity_services import get_upload_destination
@@ -26,8 +26,8 @@ class UploadDestinationMixin(UploadDestinationSynchronousProtocol):
     async def get_upload_destination_async(
         self,
         *,
-        synapse_client: Optional[Synapse] = None,
-    ) -> Dict[str, Any]:
+        synapse_client: Synapse | None = None,
+    ) -> dict[str, Any]:
         """Get where a new upload to this entity's location is stored.
 
         Synapse resolves the storage location that the entity inherits from its

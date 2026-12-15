@@ -1,7 +1,7 @@
 """Protocol for the specific methods of this class that have synchronous counterparts
 generated at runtime."""
 
-from typing import Any, Dict, Optional, Protocol
+from typing import Any, Protocol
 
 from synapseclient import Synapse
 
@@ -15,8 +15,8 @@ class UploadDestinationSynchronousProtocol(Protocol):
     def get_upload_destination(
         self,
         *,
-        synapse_client: Optional[Synapse] = None,
-    ) -> Dict[str, Any]:
+        synapse_client: Synapse | None = None,
+    ) -> dict[str, Any]:
         """Get where a new upload to this entity's location is stored.
 
         Synapse resolves the storage location that the entity inherits from its

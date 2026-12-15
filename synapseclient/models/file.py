@@ -40,6 +40,10 @@ from synapseclient.models.services.storable_entity import store_entity
 from synapseclient.models.services.storable_entity_components import (
     store_entity_components,
 )
+from synapseclient.models.services.storage_location_check import (
+    ensure_same_storage_location,
+    get_data_storage_location_id,
+)
 
 if TYPE_CHECKING:
     from synapseclient.models import Folder, Project, RecordSet
@@ -893,6 +897,25 @@ class File(
             self.path = client.cache.get(file_handle_id=self.data_file_handle_id)
 
         if self.has_changed:
+            # A move must not leave the file's data in a different storage location
+            # than its new parent. The move isn't detected when create_or_update is
+            # False and the file wasn't retrieved first.
+            previous_parent_id = (
+                self._last_persistent_instance.parent_id
+                if self._last_persistent_instance
+                else (existing_file.parent_id if existing_file else None)
+            )
+            if self.id and previous_parent_id and self.parent_id != previous_parent_id:
+                await ensure_same_storage_location(
+                    entity_type="file",
+                    entity_id=self.id,
+                    current_storage_location_id=await get_data_storage_location_id(
+                        self, synapse_client=client
+                    ),
+                    destination_id=self.parent_id,
+                    synapse_client=client,
+                )
+
             synapse_file = {
                 "id": self.id,
                 "description": self.description,
