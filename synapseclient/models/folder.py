@@ -27,6 +27,9 @@ from synapseclient.models.services.storable_entity_components import (
     FailureStrategy,
     store_entity_components,
 )
+from synapseclient.models.services.storage_location_check import (
+    ensure_same_storage_location,
+)
 
 if TYPE_CHECKING:
     from synapseclient.models import (
@@ -244,7 +247,7 @@ class Folder(
         Converts a response from the REST API into this dataclass.
 
         Arguments:
-            synapse_file: The response from the REST API.
+            synapse_folder: The response from the REST API.
             set_annotations: Whether to set the annotations from the response.
 
         Returns:
@@ -307,6 +310,7 @@ class Folder(
                 "(name and (`parent_id` or parent with an id)) set."
             )
         self.parent_id = parent_id
+        existing_folder = None
 
         if (
             self.create_or_update
@@ -334,6 +338,26 @@ class Folder(
             }
         )
         if self.has_changed:
+            # A move must not leave the folder in a different storage location than
+            # its new parent. The move isn't detected when
+            # create_or_update is False and the folder wasn't retrieved first.
+            previous_parent_id = (
+                self._last_persistent_instance.parent_id
+                if self._last_persistent_instance
+                else (existing_folder.parent_id if existing_folder else None)
+            )
+            if self.id and previous_parent_id and parent_id != previous_parent_id:
+                current = await self.get_upload_destination_async(
+                    synapse_client=synapse_client
+                )
+                await ensure_same_storage_location(
+                    entity_type="folder",
+                    entity_id=self.id,
+                    current_storage_location_id=current.get("storageLocationId"),
+                    destination_id=parent_id,
+                    synapse_client=synapse_client,
+                )
+
             synapse_folder = {
                 "id": self.id,
                 "name": self.name,
