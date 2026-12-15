@@ -721,15 +721,6 @@ class TestFolder:
                 "synapseclient.models.folder.Folder.sync_from_synapse_async",
                 return_value=(returned_folder),
             ) as mocked_sync,
-            patch(
-                "synapseclient.models.folder.Folder.get_upload_destination_async",
-                new_callable=AsyncMock,
-                return_value={"storageLocationId": 1},
-            ),
-            patch(
-                "synapseclient.models.folder.ensure_same_storage_location",
-                new_callable=AsyncMock,
-            ),
         ):
             result = await folder.copy_async(
                 parent_id="destination_id", synapse_client=self.syn

@@ -1,4 +1,4 @@
-"""Unit tests for the storage location check on moves."""
+"""Unit tests for the storage location checks on moves and copies."""
 
 from unittest.mock import AsyncMock, patch
 
@@ -10,8 +10,9 @@ from synapseclient.core.constants.concrete_types import (
     FOLDER_ENTITY,
     RECORD_SET_ENTITY,
 )
-from synapseclient.models import File, FileHandle, Folder, RecordSet
+from synapseclient.models import File, FileHandle, Folder, Link, Project, RecordSet
 from synapseclient.models.services.storage_location_check import (
+    ensure_copy_keeps_storage_location,
     ensure_same_storage_location,
     get_data_storage_location_id,
 )
@@ -242,96 +243,6 @@ class TestFolderMoveStorageLocationCheck:
         mocked_store.assert_not_awaited()
 
 
-class TestFolderCopyStorageLocationCheck:
-    """Tests for the storage location check in Folder.copy_async."""
-
-    @pytest.fixture(autouse=True, scope="function")
-    def init_syn(self, syn: Synapse) -> None:
-        self.syn = syn
-
-    @pytest.mark.parametrize(
-        "destination_id, should_raise",
-        [(1, False), (12345, True)],
-        ids=["same_location_copies", "different_location_raises"],
-    )
-    async def test_copy(self, destination_id, should_raise) -> None:
-        # GIVEN a folder in storage location 1
-        folder = Folder(id=SYN_123)
-        copied_folder = Folder(id="syn456")
-
-        # WHEN I copy it
-        with (
-            patch.object(
-                Folder,
-                "get_upload_destination_async",
-                new_callable=AsyncMock,
-                return_value=_destination(1),
-            ),
-            patch(
-                CHECK_PATCH,
-                new_callable=AsyncMock,
-                return_value=_destination(destination_id),
-            ),
-            patch("synapseutils.copy", return_value={SYN_123: "syn456"}) as mocked_copy,
-            patch.object(
-                Folder, "get_async", new_callable=AsyncMock, return_value=copied_folder
-            ),
-            patch.object(
-                Folder,
-                "sync_from_synapse_async",
-                new_callable=AsyncMock,
-                return_value=copied_folder,
-            ),
-        ):
-            if should_raise:
-                # THEN a mismatch raises before anything is copied
-                with pytest.raises(ValueError, match="Cannot copy folder"):
-                    await folder.copy_async(
-                        parent_id=NEW_PARENT_ID, synapse_client=self.syn
-                    )
-                mocked_copy.assert_not_called()
-            else:
-                # THEN a match copies the folder
-                result = await folder.copy_async(
-                    parent_id=NEW_PARENT_ID, synapse_client=self.syn
-                )
-                mocked_copy.assert_called_once()
-                assert result.id == "syn456"
-
-    async def test_copy_without_files_skips_check(self) -> None:
-        # GIVEN a folder copy that excludes files
-        folder = Folder(id=SYN_123)
-        copied_folder = Folder(id="syn456")
-
-        # WHEN I copy it
-        with (
-            patch.object(
-                Folder, "get_upload_destination_async", new_callable=AsyncMock
-            ) as mocked_current,
-            patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_destination,
-            patch("synapseutils.copy", return_value={SYN_123: "syn456"}) as mocked_copy,
-            patch.object(
-                Folder, "get_async", new_callable=AsyncMock, return_value=copied_folder
-            ),
-            patch.object(
-                Folder,
-                "sync_from_synapse_async",
-                new_callable=AsyncMock,
-                return_value=copied_folder,
-            ),
-        ):
-            await folder.copy_async(
-                parent_id=NEW_PARENT_ID,
-                exclude_types=["file"],
-                synapse_client=self.syn,
-            )
-
-        # THEN no storage location is looked up, and the folder is copied
-        mocked_current.assert_not_awaited()
-        mocked_destination.assert_not_awaited()
-        mocked_copy.assert_called_once()
-
-
 FILE_HANDLE_ID = "123456"
 DATA_LOOKUP_PATCH = (
     "synapseclient.models.services.storage_location_check."
@@ -512,15 +423,18 @@ class TestFileAndRecordSetMoveStorageLocationCheck:
         mocked_store.assert_awaited_once()
 
 
-class TestFileCopyStorageLocationCheck:
-    """Tests for the storage location check in File.copy_async."""
+FACTORY_GET_PATCH = "synapseclient.operations.get_async"
+
+
+class TestEnsureCopyKeepsStorageLocation:
+    """Tests for ensure_copy_keeps_storage_location."""
 
     @pytest.fixture(autouse=True, scope="function")
     def init_syn(self, syn: Synapse) -> None:
         self.syn = syn
 
-    def _loaded_file(self) -> File:
-        """A file as it looks after `get`, with its data in storage location 1."""
+    def _file(self) -> File:
+        """A file with its data in storage location 1."""
         return File(
             id=SYN_123,
             data_file_handle_id=FILE_HANDLE_ID,
@@ -530,92 +444,124 @@ class TestFileCopyStorageLocationCheck:
     @pytest.mark.parametrize(
         "destination_id, should_raise",
         [(1, False), (12345, True)],
-        ids=["same_location_copies", "different_location_raises"],
+        ids=["same_location_passes", "different_location_raises"],
     )
-    async def test_copy(self, destination_id, should_raise) -> None:
-        # GIVEN a retrieved file with its data in storage location 1
-        file = self._loaded_file()
-        copied_file = File(id="syn456")
-
-        # WHEN I copy it
+    async def test_file(self, destination_id, should_raise) -> None:
+        # GIVEN a file with its data in storage location 1
         with (
+            patch(
+                FACTORY_GET_PATCH, new_callable=AsyncMock, return_value=self._file()
+            ) as mocked_get,
             patch(
                 CHECK_PATCH,
                 new_callable=AsyncMock,
                 return_value=_destination(destination_id),
             ),
-            patch(
-                "synapseutils.copy_functions.copy",
-                return_value={SYN_123: "syn456"},
-            ) as mocked_copy,
-            patch.object(
-                File, "get_async", new_callable=AsyncMock, return_value=copied_file
-            ),
         ):
+            # WHEN I check a copy of version 2 of it
+            check = ensure_copy_keeps_storage_location(
+                entity_id=SYN_123,
+                destination_id=NEW_PARENT_ID,
+                version_number=2,
+                synapse_client=self.syn,
+            )
+
+            # THEN it raises only when the destination uses another location
             if should_raise:
-                # THEN a mismatch raises before anything is copied
                 with pytest.raises(ValueError, match="Cannot copy file"):
-                    await file.copy_async(
-                        parent_id=NEW_PARENT_ID, synapse_client=self.syn
-                    )
-                mocked_copy.assert_not_called()
+                    await check
             else:
-                # THEN a match copies the file
-                result = await file.copy_async(
-                    parent_id=NEW_PARENT_ID, synapse_client=self.syn
-                )
-                mocked_copy.assert_called_once()
-                assert result.id == "syn456"
+                await check
 
-    async def test_copy_retrieves_file_with_only_an_id(self) -> None:
-        # GIVEN a file with only its ID set
-        file = File(id=SYN_123, version_number=2)
-        copied_file = File(id="syn456")
+        # AND that version is retrieved without downloading it or following links
+        _, kwargs = mocked_get.call_args
+        assert mocked_get.call_args.args == (SYN_123,)
+        assert kwargs["version_number"] == 2
+        assert kwargs["file_options"].download_file is False
+        assert kwargs["link_options"].follow_link is False
 
-        # WHEN I copy it, and its data is in a different storage location
+    @pytest.mark.parametrize("container_class", [Folder, Project])
+    @pytest.mark.parametrize(
+        "destination_id, should_raise",
+        [(1, False), (12345, True)],
+        ids=["same_location_passes", "different_location_raises"],
+    )
+    async def test_container(
+        self, container_class, destination_id, should_raise
+    ) -> None:
+        # GIVEN a folder or project in storage location 1
+        container = container_class(id=SYN_123)
         with (
+            patch(FACTORY_GET_PATCH, new_callable=AsyncMock, return_value=container),
             patch.object(
-                File,
-                "get_async",
+                container_class,
+                "get_upload_destination_async",
                 new_callable=AsyncMock,
-                side_effect=[self._loaded_file(), copied_file],
-            ) as mocked_get,
+                return_value=_destination(1),
+            ),
             patch(
                 CHECK_PATCH,
                 new_callable=AsyncMock,
-                return_value=_destination(12345),
+                return_value=_destination(destination_id),
             ),
-            patch("synapseutils.copy_functions.copy") as mocked_copy,
         ):
-            # THEN the file is retrieved to find its data, and the copy raises
-            with pytest.raises(ValueError, match="Cannot copy file"):
-                await file.copy_async(parent_id=NEW_PARENT_ID, synapse_client=self.syn)
+            # WHEN I check a copy of it
+            check = ensure_copy_keeps_storage_location(
+                entity_id=SYN_123,
+                destination_id=NEW_PARENT_ID,
+                synapse_client=self.syn,
+            )
 
-        mocked_get.assert_awaited_once_with(synapse_client=self.syn)
-        mocked_copy.assert_not_called()
+            # THEN it raises only when the destination uses another location
+            if should_raise:
+                with pytest.raises(
+                    ValueError, match=f"Cannot copy {container_class.__name__.lower()}"
+                ):
+                    await check
+            else:
+                await check
 
-    async def test_copy_external_url_file_skips_check(self) -> None:
-        # GIVEN a file whose data has no storage location, such as an external URL
-        file = File(
-            id=SYN_123,
-            data_file_handle_id=FILE_HANDLE_ID,
-            file_handle=FileHandle(id=FILE_HANDLE_ID, storage_location_id=None),
-        )
-        copied_file = File(id="syn456")
-
-        # WHEN I copy it
+    async def test_container_without_files_skips_check(self) -> None:
+        # GIVEN a folder copy that excludes files
         with (
-            patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_destination,
             patch(
-                "synapseutils.copy_functions.copy",
-                return_value={SYN_123: "syn456"},
-            ) as mocked_copy,
-            patch.object(
-                File, "get_async", new_callable=AsyncMock, return_value=copied_file
+                FACTORY_GET_PATCH,
+                new_callable=AsyncMock,
+                return_value=Folder(id=SYN_123),
             ),
+            patch.object(
+                Folder, "get_upload_destination_async", new_callable=AsyncMock
+            ) as mocked_current,
+            patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_destination,
         ):
-            await file.copy_async(parent_id=NEW_PARENT_ID, synapse_client=self.syn)
+            # WHEN I check it
+            await ensure_copy_keeps_storage_location(
+                entity_id=SYN_123,
+                destination_id=NEW_PARENT_ID,
+                exclude_types=["file"],
+                synapse_client=self.syn,
+            )
 
-        # THEN the destination isn't looked up, and the file is copied
+        # THEN no storage location is looked up
+        mocked_current.assert_not_awaited()
         mocked_destination.assert_not_awaited()
-        mocked_copy.assert_called_once()
+
+    async def test_other_entity_types_skip_check(self) -> None:
+        # GIVEN a link
+        with (
+            patch(
+                FACTORY_GET_PATCH,
+                new_callable=AsyncMock,
+                return_value=Link(id=SYN_123),
+            ),
+            patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_destination,
+        ):
+            # WHEN I check a copy of it
+            await ensure_copy_keeps_storage_location(
+                entity_id=SYN_123,
+                destination_id=NEW_PARENT_ID,
+                synapse_client=self.syn,
+            )
+
+        # THEN the destination isn't looked up
+        mocked_destination.assert_not_awaited()

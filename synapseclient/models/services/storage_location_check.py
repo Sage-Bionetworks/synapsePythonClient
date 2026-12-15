@@ -102,3 +102,71 @@ async def ensure_same_storage_location(
             "download and re-upload it. See 'Move, copy, or migrate files' under "
             "Further Reading in the Python client docs."
         )
+
+
+async def ensure_copy_keeps_storage_location(
+    *,
+    entity_id: str,
+    destination_id: str,
+    version_number: int | None = None,
+    exclude_types: list[str] | None = None,
+    synapse_client: Synapse | None = None,
+) -> None:
+    """Raise an error before anything is copied if the copy would point to data in
+    a different storage location than the destination.
+
+    For a File, compares where the data of the version being copied is stored. For a
+    Folder or Project, compares its own storage location; the check is skipped when
+    files are excluded from the copy, because then no data is copied. Other entity
+    types, such as tables and links, aren't checked.
+
+    Arguments:
+        entity_id: The Synapse ID of the entity being copied.
+        destination_id: The Synapse ID of the copy destination.
+        version_number: The version of a File being copied. Defaults to the latest.
+        exclude_types: The entity types excluded from the copy, for example
+            ["file", "table", "link"].
+        synapse_client: If not passed in and caching was not disabled by
+            `Synapse.allow_client_caching(False)` this will use the last created
+            instance from the Synapse class constructor.
+
+    Raises:
+        ValueError: If the storage locations differ.
+    """
+    # Imported lazily: synapseclient.operations imports synapseclient.models
+    from synapseclient.models import File, Folder, Project
+    from synapseclient.operations import FileOptions, LinkOptions, get_async
+
+    entity = await get_async(
+        entity_id,
+        version_number=version_number,
+        file_options=FileOptions(download_file=False),
+        # Check the Link itself, not the entity it points to
+        link_options=LinkOptions(follow_link=False),
+        synapse_client=synapse_client,
+    )
+
+    if isinstance(entity, File):
+        entity_type = "file"
+        current_storage_location_id = await get_data_storage_location_id(
+            entity, synapse_client=synapse_client
+        )
+    elif isinstance(entity, (Folder, Project)):
+        if "file" in (exclude_types or []):
+            return
+        entity_type = type(entity).__name__.lower()
+        upload_destination = await entity.get_upload_destination_async(
+            synapse_client=synapse_client
+        )
+        current_storage_location_id = upload_destination.get("storageLocationId")
+    else:
+        return
+
+    await ensure_same_storage_location(
+        entity_type=entity_type,
+        entity_id=entity_id,
+        current_storage_location_id=current_storage_location_id,
+        destination_id=destination_id,
+        operation="copy",
+        synapse_client=synapse_client,
+    )

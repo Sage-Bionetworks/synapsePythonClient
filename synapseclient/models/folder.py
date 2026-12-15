@@ -514,23 +514,6 @@ class Folder(
         if not self.id or not parent_id:
             raise ValueError("The folder must have an ID and parent_id to copy.")
 
-        # A copy must not point to data in a different storage location than its
-        # new parent. Without files, a copy carries no data, so there's nothing to
-        # check.
-        exclude_types = exclude_types or []
-        if "file" not in exclude_types:
-            current = await self.get_upload_destination_async(
-                synapse_client=synapse_client
-            )
-            await ensure_same_storage_location(
-                entity_type="folder",
-                entity_id=self.id,
-                current_storage_location_id=current.get("storageLocationId"),
-                destination_id=parent_id,
-                operation="copy",
-                synapse_client=synapse_client,
-            )
-
         # Imported lazily to avoid a circular import
         from synapseutils import copy
 

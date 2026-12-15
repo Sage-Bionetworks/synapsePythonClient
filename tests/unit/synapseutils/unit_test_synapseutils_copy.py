@@ -1,6 +1,6 @@
 import json
 import uuid
-from unittest.mock import call, patch
+from unittest.mock import AsyncMock, call, patch
 
 import pytest
 
@@ -11,6 +11,19 @@ from synapseutils.copy_functions import (
     _copy_file_handles_batch,
     _create_batch_file_handle_copy_request,
 )
+
+STORAGE_LOCATION_CHECK = (
+    "synapseclient.models.services.storage_location_check."
+    "ensure_copy_keeps_storage_location"
+)
+
+
+@pytest.fixture
+def skip_storage_location_check():
+    """Skip the storage location check that copy() runs before copying, for tests
+    about other copy behavior."""
+    with patch(STORAGE_LOCATION_CHECK, new_callable=AsyncMock) as mocked_check:
+        yield mocked_check
 
 
 def test_copyWiki_empty_Wiki(syn):
@@ -381,6 +394,7 @@ def test_change_file_metadata(syn, forceVersionToggle):
         )
 
 
+@pytest.mark.usefixtures("skip_storage_location_check")
 class TestCopyPermissions:
     """Test copy entities with different permissions"""
 
@@ -421,6 +435,7 @@ class TestCopyPermissions:
             patch_rest_get.assert_called_once_with(rest_call)
 
 
+@pytest.mark.usefixtures("skip_storage_location_check")
 class TestCopyAccessRestriction:
     """Test that entities with access restrictions aren't copied"""
 
@@ -464,6 +479,7 @@ class TestCopyAccessRestriction:
             patch_rest_get.assert_has_calls(calls=calls, any_order=True)
 
 
+@pytest.mark.usefixtures("skip_storage_location_check")
 class TestCopy:
     """Test that certain entities aren't copied"""
 
@@ -519,3 +535,59 @@ class TestCopy:
             # Normally this would be the destination project entity - But because the
             # `get` method is mocked, the `store` method is called with the same entity.
             patch_store.assert_called_once_with(self.project_entity)
+
+
+class TestCopyStorageLocationCheck:
+    """copy() checks storage locations before it copies anything."""
+
+    @pytest.fixture(autouse=True, scope="function")
+    def init_syn(self, syn):
+        self.syn = syn
+
+    def test_check_runs_with_copy_arguments(self):
+        # GIVEN a copy of version 2 of a file entity, with tables excluded
+        file_ent = synapseclient.File(name="File", parent="syn1234")
+        file_ent.id = "syn3456"
+
+        # WHEN I copy it
+        with (
+            patch(STORAGE_LOCATION_CHECK, new_callable=AsyncMock) as mocked_check,
+            patch(
+                "synapseutils.copy_functions._copyRecursive", return_value={}
+            ) as mocked_copy,
+        ):
+            synapseutils.copy(
+                self.syn,
+                file_ent,
+                destinationId="syn2345",
+                skipCopyWikiPage=True,
+                version=2,
+                excludeTypes=["table"],
+            )
+
+        # THEN the check gets the entity's ID and the copy arguments
+        mocked_check.assert_awaited_once_with(
+            entity_id="syn3456",
+            destination_id="syn2345",
+            version_number=2,
+            exclude_types=["table"],
+            synapse_client=self.syn,
+        )
+        mocked_copy.assert_called_once()
+
+    def test_mismatch_stops_copy(self):
+        # GIVEN a destination with a different storage location
+        # WHEN I copy into it
+        with (
+            patch(
+                STORAGE_LOCATION_CHECK,
+                new_callable=AsyncMock,
+                side_effect=ValueError("Cannot copy file syn3456 to syn2345"),
+            ),
+            patch("synapseutils.copy_functions._copyRecursive") as mocked_copy,
+        ):
+            # THEN the error is raised and nothing is copied
+            with pytest.raises(ValueError, match="Cannot copy file"):
+                synapseutils.copy(self.syn, "syn3456", destinationId="syn2345")
+
+        mocked_copy.assert_not_called()
