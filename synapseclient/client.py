@@ -1974,12 +1974,24 @@ class Synapse(object):
 
         Move a Synapse entity to a new container.
 
+        Moving changes only the entity's parent. It doesn't change where the entity's
+        data is stored: the data stays in its current storage location, even if the
+        new parent uploads to a different one. So the move raises an error if the new
+        parent uses a different storage location than the entity. To change where
+        data is stored, migrate it, or download and re-upload it. See "Move, copy,
+        or migrate files" under Further Reading.
+
         Arguments:
             entity:     A Synapse ID, a Synapse Entity object, or a local file that is stored in Synapse
             new_parent: The new parent container (Folder or Project) to which the entity should be moved.
 
         Returns:
             The Synapse Entity object that has been moved.
+
+        Raises:
+            ValueError: If the new parent uses a different storage location than the
+                entity. For a file or record set, this is where its data is stored.
+                For a folder, it's the storage location the folder uploads to.
 
         Example: Using this function (DEPRECATED)
             Move a Synapse Entity object to a new parent container
@@ -2056,7 +2068,19 @@ class Synapse(object):
             ```
         """
 
+        # Imported lazily to avoid a circular import with synapseclient.models
+        from synapseclient.models.services.storage_location_check import (
+            ensure_move_keeps_storage_location,
+        )
+
         entity = self.get(entity, downloadFile=False)
+        wrap_async_to_sync(
+            ensure_move_keeps_storage_location(
+                entity_id=entity.id,
+                destination_id=id_of(new_parent),
+                synapse_client=self,
+            )
+        )
         entity.parentId = id_of(new_parent)
         entity = self.store(entity, forceVersion=False)
         trace.get_current_span().set_attributes(
