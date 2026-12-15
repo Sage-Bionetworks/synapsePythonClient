@@ -310,55 +310,23 @@ Your name, IDs, and column lists will differ. The last two lines come from the `
 
 ## Parameter and Property Reference
 
-Use the tables below to configure a workflow or look up a parameter used in either example. **Required** parameters must be supplied; optional parameters show their documented defaults.
+For each helper's parameters, defaults, and return values, see the API reference for [create_record_based_metadata_task][synapseclient.extensions.curator.create_record_based_metadata_task] and [create_file_based_metadata_task][synapseclient.extensions.curator.create_file_based_metadata_task]; for the properties of the returned task, see [CurationTask](../../../reference/experimental/sync/curator.md#synapseclient.models.CurationTask), [RecordBasedMetadataTaskProperties](../../../reference/experimental/sync/curator.md#synapseclient.models.RecordBasedMetadataTaskProperties), and [FileBasedMetadataTaskProperties](../../../reference/experimental/sync/curator.md#synapseclient.models.FileBasedMetadataTaskProperties).
 
-### Parameters Shared by Both Functions
-
-Both functions accept `folder_id`, `curation_task_name`, `instructions`, `schema_uri`, `enable_derived_annotations`, `assignee_principal_id`, `authorization_mode`, `column_order`, and `synapse_client`. For each parameter's type, default, and description, see the API reference for [create_record_based_metadata_task][synapseclient.extensions.curator.create_record_based_metadata_task] and [create_file_based_metadata_task][synapseclient.extensions.curator.create_file_based_metadata_task].
-
-For more on how some of these parameters behave, see [Grid Access Options](#grid-access-options), [Column Ordering](#column-ordering), and [Derived Annotations](#derived-annotations) below.
+For more on how some of these parameters behave, see [Upsert Keys](#upsert-keys), [Grid Access Options](#grid-access-options), [Column Ordering](#column-ordering), [Derived Annotations](#derived-annotations), and [Deprecated Parameters](#deprecated-parameters) below.
 
 !!! note
 
     **Additional behavior:** If a task named `curation_task_name` already exists in the project, that task is updated instead of a new one being created. For record-based tasks, running the script again also replaces the `RecordSet`'s records (see the warning under [Create a Record-Based Metadata Task](#create-a-record-based-metadata-task)). If `synapse_client` is omitted, the last-created client is used when client caching is enabled. For file-based tasks, omit `schema_uri` only when the folder already has an applicable schema.
 
-### Record-Based Parameters
+### Upsert Keys
 
-The following parameters apply only to `create_record_based_metadata_task()`.
-
-| Parameter | Type / default | Description and options |
-| --- | --- | --- |
-| `record_set_name` | `str` — **required** | Name of the `RecordSet` used to store structured metadata. |
-| `record_set_description` | `str` — **required** | Description of the contents of the `RecordSet`. |
-| `upsert_keys` | `list[str]` — **required** | One or more schema columns that uniquely identify each record. Multiple columns form a *composite key*. |
-| `bind_schema_to_record_set` | `bool` — default: `True` | `True` binds the schema to the `RecordSet` for validation; `False` skips the binding. |
-| `project_id` | `str` or `None` — default: `None` | **Deprecated.** The project is inferred from `folder_id`; omit this parameter. |
-| `create_grid` | `bool` — default: `True` | **Deprecated.** `True` creates a `Grid` and returns it as a third object; `False` returns only the `RecordSet` and `CurationTask`. |
+Record-based tasks use `upsert_keys` to identify each record. Listing more than one column forms a *composite key*.
 
 !!! info
 
     **Upsert keys:** `upsert_keys` must be nonempty and refer to properties in the schema. Even if `bind_schema_to_record_set=False`, a `schema_uri` is still required to build the metadata template.
 
 **How keys affect grid CSV imports:** When contributors use `Grid.import_csv()`, a new key adds a record and an existing key updates the matching record; records absent from the import remain unchanged. When the key uses multiple columns, contributors must complete *all* of them. Uploading a CSV directly by setting `RecordSet.path` and calling `RecordSet.store()` replaces the RecordSet's data file instead of upserting its rows.
-
-!!! note
-
-    `project_id` and `create_grid` are deprecated and scheduled for removal in **Synapse Python Client v5.0.0**.
-
-### File-Based Parameters
-
-The following parameters apply only to `create_file_based_metadata_task()`.
-
-| Parameter | Type / default | Description and options |
-| --- | --- | --- |
-| `attach_wiki` | `bool` — default: `False` | `True` adds the `EntityView` to the folder's wiki page, creating the wiki if the folder has none, so people browsing the folder can see it. `False` leaves the wiki unchanged. |
-| `entity_view_name` | `str` — default: `"JSON Schema view"` | Name of the `EntityView` created for the task. |
-| `view_type_mask` | `ViewTypeMask` or `int` — default: `ViewTypeMask.FILE` | Controls which object types are included in the view. Use `ViewTypeMask.FILE` for a standard file-annotation task. |
-| `return_entities` | `bool` — default: `False` | `False` returns view and task IDs; `True` returns `EntityView` and `CurationTask` objects. |
-
-!!! note
-
-    Returning objects is planned to become the default in **v5.0.0**, when `return_entities` is also scheduled for removal.
 
 ### Grid Access Options
 
@@ -406,45 +374,13 @@ Derived annotations are generated only when annotation data is valid against the
 
 `view_type_mask` sets the types of Synapse objects the `EntityView` can include. For a standard file-based workflow, use **`ViewTypeMask.FILE`**. To include more than one type, combine members with the bitwise OR (`|`) operator. For the full list of members, see [ViewTypeMask](../../../reference/experimental/sync/entityview.md#synapseclient.api.ViewTypeMask).
 
-### Return Values
+### Deprecated Parameters
 
-The number and type of values returned by each helper depend on its compatibility settings.
+`project_id`, `create_grid`, and `return_entities` are deprecated and scheduled for removal in **Synapse Python Client v5.0.0**. After that release, passing any of them raises a `TypeError`.
 
-| Function and setting | Returned values, in order |
-| --- | --- |
-| Record-based with `create_grid=False` (*recommended*) | `RecordSet`, `CurationTask` |
-| Record-based with `create_grid=True` (*current default; deprecated*) | `RecordSet`, `CurationTask`, `Grid` |
-| File-based with `return_entities=True` (*recommended*) | `EntityView`, `CurationTask` |
-| File-based with `return_entities=False` (*current default; deprecated*) | `EntityView` ID, task ID |
-
-!!! note
-
-    **Set `return_entities=True` and `create_grid=False` now.** The current defaults (`return_entities=False` and `create_grid=True`) are deprecated, and both parameters are scheduled for removal in **Synapse Python Client v5.0.0**. These settings give you the v5.0.0 return values today. When you upgrade to v5.0.0, remove both keywords from your calls, because passing a removed parameter raises a `TypeError`.
-
-### Created Objects and Workflow Properties
-
-These properties describe the objects returned by the helper functions; they are *not* additional function parameters.
-
-#### Identifiers
-
-| Property | Description |
-| --- | --- |
-| `record_set.id` | Synapse ID of the created `RecordSet`. |
-| `entity_view.id` | Synapse ID of the created `EntityView`. |
-| `curation_task.task_id` | Numeric ID of the curation task. |
-
-#### Curation task properties
-
-| Property | Description |
-| --- | --- |
-| `curation_task.data_type` | Task's data-type/name field, populated from `curation_task_name`. |
-| `curation_task.project_id` | Synapse ID of the containing project. *Distinct from the deprecated helper parameter.* |
-| `curation_task.instructions` | Instructions shown to contributors. |
-| `curation_task.task_properties` | Configuration connecting the task to its record-based or file-based source. |
-| `curation_task.task_properties.record_set_id` | Record-based: Synapse ID of the `RecordSet`. |
-| `curation_task.task_properties.upload_folder_id` | File-based: folder associated with the files. |
-| `curation_task.task_properties.file_view_id` | File-based: Synapse ID of the `EntityView`. |
-| `curation_task.task_properties.suggested_authorization_mode` | Access-mode recommendation set by `authorization_mode`. |
+- **`project_id`** (record-based): Omit it. The project is inferred from `folder_id`.
+- **`create_grid`** (record-based): Set `create_grid=False` now to get the v5.0.0 return values today, then remove the keyword when you upgrade.
+- **`return_entities`** (file-based): Set `return_entities=True` now to get the v5.0.0 return values today, then remove the keyword when you upgrade.
 
 ### Validation Results
 
