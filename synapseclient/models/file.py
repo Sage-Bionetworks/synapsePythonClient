@@ -1267,9 +1267,33 @@ class File(
 
         Raises:
             ValueError: If the file does not have an ID and parent_id to copy.
+            ValueError: If `parent_id` uses a different storage location than the
+                file's data. A copy points to the same stored data as the original, so
+                it can't change where the data is stored.
         """
         if not self.id or not parent_id:
             raise ValueError("The file must have an ID and parent_id to copy.")
+
+        # A copy must not point to data in a different storage location than its
+        # new parent. Retrieve the file first if only its ID is set.
+        source = (
+            self
+            if self.data_file_handle_id
+            else await File(
+                id=self.id, version_number=self.version_number, download_file=False
+            ).get_async(synapse_client=synapse_client)
+        )
+        await ensure_same_storage_location(
+            entity_type="file",
+            entity_id=self.id,
+            current_storage_location_id=await get_data_storage_location_id(
+                source, synapse_client=synapse_client
+            ),
+            destination_id=parent_id,
+            operation="copy",
+            synapse_client=synapse_client,
+        )
+
         from synapseutils.copy_functions import copy
 
         loop = asyncio.get_event_loop()

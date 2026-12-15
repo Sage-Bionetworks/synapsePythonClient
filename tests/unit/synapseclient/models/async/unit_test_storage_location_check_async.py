@@ -510,3 +510,112 @@ class TestFileAndRecordSetMoveStorageLocationCheck:
         # THEN the destination isn't looked up
         mocked_destination.assert_not_awaited()
         mocked_store.assert_awaited_once()
+
+
+class TestFileCopyStorageLocationCheck:
+    """Tests for the storage location check in File.copy_async."""
+
+    @pytest.fixture(autouse=True, scope="function")
+    def init_syn(self, syn: Synapse) -> None:
+        self.syn = syn
+
+    def _loaded_file(self) -> File:
+        """A file as it looks after `get`, with its data in storage location 1."""
+        return File(
+            id=SYN_123,
+            data_file_handle_id=FILE_HANDLE_ID,
+            file_handle=FileHandle(id=FILE_HANDLE_ID, storage_location_id=1),
+        )
+
+    @pytest.mark.parametrize(
+        "destination_id, should_raise",
+        [(1, False), (12345, True)],
+        ids=["same_location_copies", "different_location_raises"],
+    )
+    async def test_copy(self, destination_id, should_raise) -> None:
+        # GIVEN a retrieved file with its data in storage location 1
+        file = self._loaded_file()
+        copied_file = File(id="syn456")
+
+        # WHEN I copy it
+        with (
+            patch(
+                CHECK_PATCH,
+                new_callable=AsyncMock,
+                return_value=_destination(destination_id),
+            ),
+            patch(
+                "synapseutils.copy_functions.copy",
+                return_value={SYN_123: "syn456"},
+            ) as mocked_copy,
+            patch.object(
+                File, "get_async", new_callable=AsyncMock, return_value=copied_file
+            ),
+        ):
+            if should_raise:
+                # THEN a mismatch raises before anything is copied
+                with pytest.raises(ValueError, match="Cannot copy file"):
+                    await file.copy_async(
+                        parent_id=NEW_PARENT_ID, synapse_client=self.syn
+                    )
+                mocked_copy.assert_not_called()
+            else:
+                # THEN a match copies the file
+                result = await file.copy_async(
+                    parent_id=NEW_PARENT_ID, synapse_client=self.syn
+                )
+                mocked_copy.assert_called_once()
+                assert result.id == "syn456"
+
+    async def test_copy_retrieves_file_with_only_an_id(self) -> None:
+        # GIVEN a file with only its ID set
+        file = File(id=SYN_123, version_number=2)
+        copied_file = File(id="syn456")
+
+        # WHEN I copy it, and its data is in a different storage location
+        with (
+            patch.object(
+                File,
+                "get_async",
+                new_callable=AsyncMock,
+                side_effect=[self._loaded_file(), copied_file],
+            ) as mocked_get,
+            patch(
+                CHECK_PATCH,
+                new_callable=AsyncMock,
+                return_value=_destination(12345),
+            ),
+            patch("synapseutils.copy_functions.copy") as mocked_copy,
+        ):
+            # THEN the file is retrieved to find its data, and the copy raises
+            with pytest.raises(ValueError, match="Cannot copy file"):
+                await file.copy_async(parent_id=NEW_PARENT_ID, synapse_client=self.syn)
+
+        mocked_get.assert_awaited_once_with(synapse_client=self.syn)
+        mocked_copy.assert_not_called()
+
+    async def test_copy_external_url_file_skips_check(self) -> None:
+        # GIVEN a file whose data has no storage location, such as an external URL
+        file = File(
+            id=SYN_123,
+            data_file_handle_id=FILE_HANDLE_ID,
+            file_handle=FileHandle(id=FILE_HANDLE_ID, storage_location_id=None),
+        )
+        copied_file = File(id="syn456")
+
+        # WHEN I copy it
+        with (
+            patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_destination,
+            patch(
+                "synapseutils.copy_functions.copy",
+                return_value={SYN_123: "syn456"},
+            ) as mocked_copy,
+            patch.object(
+                File, "get_async", new_callable=AsyncMock, return_value=copied_file
+            ),
+        ):
+            await file.copy_async(parent_id=NEW_PARENT_ID, synapse_client=self.syn)
+
+        # THEN the destination isn't looked up, and the file is copied
+        mocked_destination.assert_not_awaited()
+        mocked_copy.assert_called_once()
