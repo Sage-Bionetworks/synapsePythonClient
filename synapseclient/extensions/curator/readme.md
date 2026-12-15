@@ -19,22 +19,23 @@ synapseclient/extensions/curator/
 ├── __init__.py                      # Clean public API surface
 ├── file_based_metadata_task.py      # File-annotation workflows
 ├── record_based_metadata_task.py    # Structured record workflows
-├── schema_registry.py               # Schema discovery and validation
+├── schema_registry.py               # Deprecated: queries the retired schema registry table
 └── schema_generation.py             # Data model and JSON Schema generation
 ```
 
 ## Public API Design
 
-The module exposes five main functions that follow consistent design patterns:
+The module's main functions follow consistent design patterns:
 
 **Metadata Curation Workflows:**
 - **`create_file_based_metadata_task()`** - Configurable file-annotation curation workflows
 - **`create_record_based_metadata_task()`** - Configurable structured-record curation workflows
-- **`query_schema_registry()`** - Flexible schema discovery with custom filtering
 
 **Data Model and Schema Generation:**
 - **`generate_jsonld()`** - Convert CSV data models to JSON-LD format with validation
 - **`generate_jsonschema()`** - Generate JSON Schema validation files from data models
+
+**Finding a schema:** The workflow functions take a versioned schema URI as `schema_uri`; they do not look one up. To find the URI, use `Organization.get_json_schemas()` and `JSONSchema.get_versions()` from `synapseclient.models` (see [Schema Discovery](#schema-discovery)). `query_schema_registry()` queries the retired schema registry table. It is deprecated and will be removed in v5.0.0.
 
 ## Configuration and Flexibility
 
@@ -43,8 +44,6 @@ Each function provides multiple configuration options to adapt to different use 
 
 **Schema Integration**:
 - Optional automatic schema binding with validation
-- Support for custom schema registry tables and column mappings
-- Flexible schema discovery with arbitrary filter parameters
 
 **Workflow Customization**:
 - Configurable entity naming and descriptions
@@ -63,13 +62,6 @@ create_record_based_metadata_task(..., bind_schema_to_record_set=True)
 
 # Skip binding for manual control
 create_record_based_metadata_task(..., bind_schema_to_record_set=False)
-
-# Custom schema registry with filters
-schemas = query_schema_registry(
-    dcc="ad",              # Any column can be a filter
-    datatype="Analysis",   # Multiple filters supported
-    return_latest_only=True
-)
 ```
 
 ### Input Validation Strategy
@@ -84,7 +76,6 @@ The module implements comprehensive input validation at multiple levels:
 **Schema Validation**:
 - Schema URI existence verification before binding
 - JSON schema structure validation
-- Registry table structure verification
 
 **Entity State Validation**:
 - Folder and project existence checks
@@ -163,15 +154,15 @@ The module provides composable building blocks that can be combined to create so
 - Upsert key specification for data merging
 - Custom instructions and naming conventions
 
-### Schema Discovery and Integration
+### Schema Discovery
 
-**Purpose**: Flexible querying of schema registry tables with customizable filtering.
+**Purpose**: Find the versioned URI of a registered JSON Schema to pass as `schema_uri`.
 
-**Configuration Levers**:
-- Custom registry table selection
-- Column name mapping via `SchemaRegistryColumnConfig`
-- Version filtering (latest-only or all versions)
-- Dynamic filter construction using keyword arguments
+The workflow functions take a schema URI rather than looking one up. Find it with the schema models in `synapseclient.models`:
+- `Organization.get_json_schemas()` lists the schemas registered to an organization
+- `JSONSchema.get_versions()` lists the versions of one schema
+
+For an example, see "Find a JSON Schema" in `docs/guides/extensions/curator/metadata_curation.md`.
 
 ### Data Model and Schema Generation
 
@@ -231,8 +222,6 @@ The module is designed to fail quickly when issues are detected, providing clear
 ### Sensible Defaults with Override Options
 All functions provide sensible defaults for common use cases while allowing complete customization when needed. For example:
 - Schema binding is enabled by default but can be disabled
-- Latest schema versions are returned by default but all versions can be requested
-- Standard registry table structure is assumed but can be customized
 
 ### Dependency Injection for Testability
 Functions accept optional `synapse_client` parameters to enable:
@@ -263,19 +252,6 @@ The `synapse_client` parameter provides maximum flexibility:
 - Enable testing with mock clients
 
 ## Extension Points
-
-### Custom Schema Registries
-The schema registry system is designed to work with custom tables and column structures, allowing organizations to maintain their own schema catalogs:
-
-```python
-schemas = query_schema_registry(
-    custom_table_id="syn12345",
-    column_config=SchemaRegistryColumnConfig(
-        dcc_column="organization",
-        datatype_column="type"
-    )
-)
-```
 
 ### Workflow Type Extension
 The modular architecture supports adding new workflow types while maintaining backward compatibility:

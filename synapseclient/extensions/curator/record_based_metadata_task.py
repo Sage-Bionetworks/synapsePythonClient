@@ -131,10 +131,11 @@ def create_record_based_metadata_task(
         - Creates a CurationTask
         - Optionally creates a Grid if create_grid is True (deprecated, will be removed in v5.0.0)
 
-    A number of schema URIs that are already registered to Synapse can be found at:
-
-    - <https://www.synapse.org/Synapse:syn69735275/tables/>
-
+    To find the versioned schema URI to pass as `schema_uri`, list an organization's
+    schemas with
+    [Organization.get_json_schemas][synapseclient.models.Organization.get_json_schemas],
+    then list a schema's versions with
+    [JSONSchema.get_versions][synapseclient.models.JSONSchema.get_versions].
 
     If you have yet to create and register your JSON schema in Synapse, please refer to
     the tutorial at <https://python-docs.synapse.org/en/stable/tutorials/python/json_schema/>.
