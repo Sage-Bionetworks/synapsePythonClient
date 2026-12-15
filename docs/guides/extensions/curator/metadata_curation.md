@@ -10,6 +10,8 @@ Curator is a Synapse tool for collecting and managing metadata through a *spread
 
 **Data contributors** complete these tasks by entering and updating metadata through the Curator web application or programmatically. If you are a contributor working on an existing task, see [How to Enter and Update Metadata for a Curation Task](metadata_contribution.md).
 
+To have a program fill a `RecordSet` instead of a person, see [How to Run Compute Tasks](compute_tasks.md).
+
 ### In this guide, you will learn how to:
 
 - Choose between record-based and file-based metadata workflows.
@@ -129,8 +131,8 @@ record_set, curation_task = create_record_based_metadata_task(
     record_set_name="Biospecimen_Metadata",
     record_set_description="Metadata describing the biospecimens in this study",
 
-    # Name shown to contributors. An existing task with the same name
-    # in the project may be updated instead of creating a new task.
+    # Name shown to contributors. If a task with this name already exists
+    # in the project, that task is updated instead of creating a new one.
     curation_task_name="Curate Biospecimen Metadata",
 
     # Schema property (or properties) uniquely identifying each record.
@@ -195,6 +197,10 @@ CurationTask ID: 1234
 !!! tip
 
     **Column placement:** The upsert key (`sampleId`) remains the leftmost column. Columns listed in `column_order` appear next, followed by any remaining schema properties.
+
+!!! warning
+
+    **Running the script again replaces the RecordSet's records.** If a `RecordSet` named `record_set_name` already exists in the folder, the helper does not create a new one. It stores the empty template as a new version of the existing `RecordSet`, so the current version has no records. Earlier versions stay in the `RecordSet`'s version history. To create a second task, use a new `record_set_name` and `curation_task_name`.
 
 ## Create a File-Based Metadata Task
 
@@ -314,7 +320,7 @@ For more on how some of these parameters behave, see [Grid Access Options](#grid
 
 !!! note
 
-    **Additional behavior:** Reusing an existing task name may update the matching task. If `synapse_client` is omitted, the last-created client is used when client caching is enabled. For file-based tasks, omit `schema_uri` only when the folder already has an applicable schema.
+    **Additional behavior:** If a task named `curation_task_name` already exists in the project, that task is updated instead of a new one being created. For record-based tasks, running the script again also replaces the `RecordSet`'s records (see the warning under [Create a Record-Based Metadata Task](#create-a-record-based-metadata-task)). If `synapse_client` is omitted, the last-created client is used when client caching is enabled. For file-based tasks, omit `schema_uri` only when the folder already has an applicable schema.
 
 ### Record-Based Parameters
 
@@ -398,24 +404,7 @@ Derived annotations are generated only when annotation data is valid against the
 
 ### View Type Options
 
-`ViewTypeMask` identifies the types of Synapse objects an `EntityView` can include. The actual objects returned also depend on the view's scope. For a standard file-based workflow, use **`ViewTypeMask.FILE`**.
-
-| Enum member | Integer value | Object type |
-| --- | ---: | --- |
-| `ViewTypeMask.FILE` | 1 | Files |
-| `ViewTypeMask.PROJECT` | 2 | Projects |
-| `ViewTypeMask.TABLE` | 4 | Tables |
-| `ViewTypeMask.FOLDER` | 8 | Folders |
-| `ViewTypeMask.VIEW` | 16 | EntityViews |
-| `ViewTypeMask.DOCKER` | 32 | Docker repositories |
-| `ViewTypeMask.SUBMISSION_VIEW` | 64 | SubmissionViews |
-| `ViewTypeMask.DATASET` | 128 | Datasets |
-| `ViewTypeMask.DATASET_COLLECTION` | 256 | DatasetCollections |
-| `ViewTypeMask.MATERIALIZED_VIEW` | 512 | MaterializedViews |
-
-!!! note
-
-    Multiple view types can be combined using the bitwise OR (`|`) operator. The examples in this guide use only `ViewTypeMask.FILE`.
+`view_type_mask` sets the types of Synapse objects the `EntityView` can include. For a standard file-based workflow, use **`ViewTypeMask.FILE`**. To include more than one type, combine members with the bitwise OR (`|`) operator. For the full list of members, see [ViewTypeMask](../../../reference/experimental/sync/entityview.md#synapseclient.api.ViewTypeMask).
 
 ### Return Values
 
@@ -459,4 +448,6 @@ These properties describe the objects returned by the helper functions; they are
 
 ### Validation Results
 
-After contributors push grid changes back to a schema-bound `RecordSet`, Synapse generates a row-level validation report. To retrieve and interpret the report, see [Step 8: Review your validation results](metadata_contribution.md#step-8-review-your-validation-results) in the contributor guide.
+After contributors push grid changes back to a schema-bound `RecordSet`, Synapse generates a row-level validation report. To retrieve and interpret the report, see [Step 9: Review your validation results](metadata_contribution.md#step-9-review-your-validation-results) in the contributor guide.
+
+File-based tasks have no such report. Synapse validates each file's annotations against the schema bound to the folder. To check the results, see [File-Based Curation Tasks](metadata_contribution.md#file-based-curation-tasks) in the contributor guide.

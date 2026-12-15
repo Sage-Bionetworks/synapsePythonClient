@@ -2,7 +2,7 @@
 
 This guide is for **curation administrators** who want Synapse to produce metadata automatically instead of asking a contributor to type it into a Grid. A *compute task* is a `CurationTask` whose properties describe a computation, and which you run with [CurationTask.execute][synapseclient.models.CurationTask.execute].
 
-If you're setting up a task for a person to fill in by hand, see [How to Set Up Metadata Curation Workflows](metadata_curation.md) instead. The two kinds of task live side by side in the same project — a compute task usually *writes into* the RecordSet of a record-based task created by that guide.
+If you're setting up a task for a person to fill in by hand, see [How to Create and Manage Metadata Workflows in Curator](metadata_curation.md) instead. The two kinds of task live side by side in the same project — a compute task usually *writes into* the RecordSet of a record-based task created by that guide.
 
 ## What you'll accomplish
 
@@ -17,7 +17,7 @@ By following this guide, you will:
 
 - A Synapse account, and either assignment to the task or `UPDATE` access on the task's project
 - Python environment with synapseclient and the `curator` extension installed (`pip install --upgrade "synapseclient[curator]"`)
-- A **destination task**: an existing record-based `CurationTask` whose RecordSet will receive the output. Create one with [create_record_based_metadata_task][synapseclient.extensions.curator.create_record_based_metadata_task] as described in [How to Set Up Metadata Curation Workflows](metadata_curation.md). The JSON Schema bound to that RecordSet defines the shape of the output
+- A **destination task**: an existing record-based `CurationTask` whose RecordSet will receive the output. Create one with [create_record_based_metadata_task][synapseclient.extensions.curator.create_record_based_metadata_task] as described in [How to Create and Manage Metadata Workflows in Curator](metadata_curation.md). The JSON Schema bound to that RecordSet defines the shape of the output
 - Depending on the kind of compute task, either a file-based `CurationTask` to read annotations from, or a folder of source files to transform
 
 ## Step 1: Authenticate and import
@@ -192,7 +192,7 @@ record_set = RecordSet(id=destination_task.task_properties.record_set_id).get()
 print(f"Now at version {record_set.version_number}")
 ```
 
-Generating a version does not validate it: `validation_file_handle_id` stays empty until a Grid session is exported back to the RecordSet. To check the generated records against the bound schema, open a Grid on the RecordSet and export it, then read the results as described in [Step 8: Review your validation results](metadata_contribution.md#step-8-review-your-validation-results).
+Generating a version does not validate it: `validation_file_handle_id` stays empty until a Grid session is exported back to the RecordSet. To check the generated records against the bound schema, open a Grid on the RecordSet and export it, then read the results as described in [Step 9: Review your validation results](metadata_contribution.md#step-9-review-your-validation-results).
 
 Once you're satisfied with the output, close the task out:
 
@@ -348,6 +348,6 @@ Compute tasks move through the same lifecycle as any other curation task, using 
 
 ### Related Documentation
 
-- [How to Set Up Metadata Curation Workflows](metadata_curation.md) - Create the record-based task that receives the output
+- [How to Create and Manage Metadata Workflows in Curator](metadata_curation.md) - Create the record-based task that receives the output
 - [How to Enter and Update Metadata for a Curation Task](metadata_contribution.md) - The contributor-facing guide for manual tasks
 - [JSON Schema Tutorial](../../../tutorials/python/json_schema.md) - Learn how to register the schemas that define the output format

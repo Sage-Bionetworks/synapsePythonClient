@@ -172,9 +172,9 @@ latest_grid = latest_grid.import_csv(path=edited_path)
 print(f"Upserted edits into grid session: https://www.synapse.org/Grid:default?sessionId={latest_grid.session_id}")
 ```
 
-### Step 6: Validate your edits in-session
+### Step 7: Validate your edits in-session
 
-Before you push, you can check your edits against the JSON schema bound to the RecordSet directly on the Grid session — without creating a new RecordSet version. This lets you catch and fix problems while iterating, then push once (Step 7) with clean data.
+Before you push, you can check your edits against the JSON schema bound to the RecordSet directly on the Grid session — without creating a new RecordSet version. This lets you catch and fix problems while iterating, then push once (Step 8) with clean data.
 
 Open the session with `connect()` (or `connect_async()`), which binds a replica for the duration of the `with` block, then call `validate_rows()` with a `QueryRequest`. Each returned row carries its own `validation_results`. `SelectAll()` returns every column, so each row's full data comes back alongside its validation results.
 
@@ -237,13 +237,13 @@ with latest_grid.connect() as grid:
     JSON schema to the RecordSet. Without one, rows still return but their
     `validation_results` is `None` for each row.
 
-In-session `validate_rows()` checks the current Grid rows without creating a new RecordSet version — this is where you should do the bulk of your iterating: edit, check, edit again, with no push required until you're confident the data is clean. Pushing (Step 7) creates a new RecordSet version each time, so treat it as something you do once you're done rather than as your primary feedback loop. The validation report reviewed in Step 8 (`get_detailed_validation_results()`) reflects the last `PULL_PUSH` synchronize from Step 7. Each method has a matching `_async` counterpart (`connect_async`, `validate_rows_async`) for async contexts.
+In-session `validate_rows()` checks the current Grid rows without creating a new RecordSet version — this is where you should do the bulk of your iterating: edit, check, edit again, with no push required until you're confident the data is clean. Pushing (Step 8) creates a new RecordSet version each time, so treat it as something you do once you're done rather than as your primary feedback loop. The validation report reviewed in Step 9 (`get_detailed_validation_results()`) reflects the last `PULL_PUSH` synchronize from Step 8. Each method has a matching `_async` counterpart (`connect_async`, `validate_rows_async`) for async contexts.
 
-### Step 7: Push the grid back to the RecordSet
+### Step 8: Push the grid back to the RecordSet
 
-> **Important:** Until you synchronize with `sync_type=SyncType.PULL_PUSH`, your edits live only inside the Grid session — they aren't visible on the RecordSet, and there is no new RecordSet version or persisted validation report for them (Step 8). You can still check them against the schema beforehand with in-session `validate_rows()` (Step 6). Apply changes whenever you reach a logical checkpoint.
+> **Important:** Until you synchronize with `sync_type=SyncType.PULL_PUSH`, your edits live only inside the Grid session — they aren't visible on the RecordSet, and there is no new RecordSet version or persisted validation report for them (Step 9). You can still check them against the schema beforehand with in-session `validate_rows()` (Step 7). Apply changes whenever you reach a logical checkpoint.
 
-Pushing creates a new version of the RecordSet and makes your edits visible to administrators and other contributors. Schema validation results are generated from this push, but may not be available right away — see Step 8 for how to check them once they're ready.
+Pushing creates a new version of the RecordSet and makes your edits visible to administrators and other contributors. Schema validation results are generated from this push, but may not be available right away — see Step 9 for how to check them once they're ready.
 
 ```python
 from synapseclient.models.curation import SyncType
@@ -251,11 +251,11 @@ from synapseclient.models.curation import SyncType
 latest_grid = latest_grid.synchronize(sync_type=SyncType.PULL_PUSH)
 ```
 
-> **Note:** `export_to_record_set()` is deprecated in favor of `synchronize()`. Unlike the deprecated method, `synchronize()` does not return the new RecordSet version number on `latest_grid`. To look it up, re-fetch the RecordSet via `record_set_id` (see Step 8) after synchronizing.
+> **Note:** `export_to_record_set()` is deprecated in favor of `synchronize()`. Unlike the deprecated method, `synchronize()` does not return the new RecordSet version number on `latest_grid`. To look it up, re-fetch the RecordSet via `record_set_id` (see Step 9) after synchronizing.
 
-### Step 8: Review your validation results
+### Step 9: Review your validation results
 
-When you synchronized the grid with `PULL_PUSH` in Step 7, Synapse validated each row against the JSON schema bound to the RecordSet and generated a row-level report. If you already cleared Step 6's in-session validation before pushing, this report should come back clean — treat it as confirmation that what's now live on the RecordSet matches what you validated, not as your first chance to find problems.
+When you synchronized the grid with `PULL_PUSH` in Step 8, Synapse validated each row against the JSON schema bound to the RecordSet and generated a row-level report. If you already cleared Step 7's in-session validation before pushing, this report should come back clean — treat it as confirmation that what's now live on the RecordSet matches what you validated, not as your first chance to find problems.
 
 #### Prerequisites for validation results
 
@@ -265,7 +265,7 @@ A validation report is only generated when **all** of the following are true:
 2. You have entered data through a Grid session
 3. The Grid session has been synchronized back to the RecordSet with `sync_type=SyncType.PULL_PUSH` — this is the step that triggers validation and populates the RecordSet's validation_file_handle_id
 
-If the Grid was never synchronized with `PULL_PUSH` (Step 7), there is nothing to review yet.
+If the Grid was never synchronized with `PULL_PUSH` (Step 8), there is nothing to review yet.
 
 #### Retrieve and inspect the results
 
@@ -281,7 +281,7 @@ if isinstance(curation_task.task_properties, RecordBasedMetadataTaskProperties):
     validation_df = record_set.get_detailed_validation_results()
 
     if validation_df is None:
-        print("No validation results yet — make sure the Grid was synchronized with PULL_PUSH in Step 7.")
+        print("No validation results yet — make sure the Grid was synchronized with PULL_PUSH in Step 8.")
     else:
         total = len(validation_df)
         valid = validation_df["is_valid"].sum()
@@ -326,13 +326,13 @@ Row 2:
 
 #### If this report still shows invalid rows
 
-This shouldn't happen if Step 6 was clean immediately before you pushed — treat it as a signal something changed in between (for example, you kept editing after your last in-session check, or the schema itself changed). Re-open the Grid session (see Step 3 — `get_or_create_curator_grid` returns the session already linked to the task) and correct the offending rows.
+This shouldn't happen if Step 7 was clean immediately before you pushed — treat it as a signal something changed in between (for example, you kept editing after your last in-session check, or the schema itself changed). Re-open the Grid session (see Step 3 — `get_or_create_curator_grid` returns the session already linked to the task) and correct the offending rows.
 
-Rather than pushing again right away, go back to Step 6 and re-run in-session `validate_rows()` first — confirm the fix is clean there, with no new RecordSet version created in the process — and only push (Step 7) once it is. Repeating push-then-check-the-report as your correction loop costs a new RecordSet version and a round trip through validation on every attempt; checking in-session first is faster and doesn't leave a trail of throwaway versions on the RecordSet.
+Rather than pushing again right away, go back to Step 7 and re-run in-session `validate_rows()` first — confirm the fix is clean there, with no new RecordSet version created in the process — and only push (Step 8) once it is. Repeating push-then-check-the-report as your correction loop costs a new RecordSet version and a round trip through validation on every attempt; checking in-session first is faster and doesn't leave a trail of throwaway versions on the RecordSet.
 
 > **If get_detailed_validation_results returns None after pushing:** check that record_set.validation_file_handle_id is set after the re-fetch. If it isn't, the push did not complete — re-run `synchronize(sync_type=SyncType.PULL_PUSH)` on an active Grid session against the same RecordSet.
 
-### Step 9: Mark the curation task as COMPLETED
+### Step 10: Mark the curation task as COMPLETED
 
 Once your validation report is clean and you've cleaned up the Grid session, transition the curation task to COMPLETED. This signals the administrator that the task is ready for their review — they can list tasks in the project and pick up the ones whose status is COMPLETED.
 
@@ -340,16 +340,26 @@ Once your validation report is clean and you've cleaned up the Grid session, tra
 curation_task.set_task_state(state="COMPLETED")
 ```
 
+`set_task_state()` accepts the other task states too. For example, set `IN_PROGRESS` when you start work on a task. An administrator can set `CANCELED` on a task that is no longer needed:
+
+```python
+from synapseclient.models import TaskState
+
+curation_task.set_task_state(state=TaskState.IN_PROGRESS)
+```
+
+The valid states are `NOT_STARTED`, `IN_PROGRESS`, `COMPLETED`, and `CANCELED`. Compute tasks also use `EXECUTING` and `IN_REVIEW`; see [How to Run Compute Tasks](compute_tasks.md).
+
 ## File-Based Curation Tasks
 
-File-based tasks follow the same overall flow as record-based tasks (Steps 1–9 above), with three key differences:
+File-based tasks follow the same overall flow as record-based tasks (Steps 1–10 above), with three key differences:
 
 **No CSV import.** `import_csv` is not currently supported for file-based grids. Instead, you can either:
 
 - Download the CSV (Step 5) as a local reference, make your edits locally, then copy-paste the values back into the Grid UI
 - Make edits directly in the Synapse Grid UI — Step 3 prints the session URL (`https://www.synapse.org/Grid:default?sessionId=...`) after creating the session
 
-**`synchronize()` writes straight to the files, not a RecordSet.** After editing in the Grid UI, push your changes back to the underlying files the same way record-based tasks do in Step 7:
+**`synchronize()` writes straight to the files, not a RecordSet.** After editing in the Grid UI, push your changes back to the underlying files the same way record-based tasks do in Step 8:
 
 ```python
 latest_grid = latest_grid.synchronize()
@@ -359,7 +369,27 @@ This writes the Grid annotation values back to each file as Synapse annotations.
 
 Note: for file-based grids, the value you pass for `sync_type` (or omitting it) makes no difference — synchronizing always behaves as `"PULL_PUSH"`; there is no separate preview (`"PULL"`) step. This is unlike record-based grids (Step 4), where the value genuinely changes behavior, so it's worth choosing deliberately there.
 
-**No per-row export report — but in-session validation still works.** There is no versioned RecordSet, so the validation report reviewed in Step 8 (`synchronize(sync_type=SyncType.PULL_PUSH)` → `get_detailed_validation_results()`) does not apply. However, the in-session validation from Step 6 works identically for file-based grids: a file-based session created from an `initial_query` still carries a bound JSON schema (`grid_json_schema_id`), so `connect()` + `validate_rows()` returns the same per-row `validation_results`. This is your primary contributor-side check for file-based tasks — run it before `synchronize()`.
+**No per-row export report — but in-session validation still works.** There is no versioned RecordSet, so the validation report reviewed in Step 9 (`synchronize(sync_type=SyncType.PULL_PUSH)` → `get_detailed_validation_results()`) does not apply. However, the in-session validation from Step 7 works identically for file-based grids: a file-based session created from an `initial_query` still carries a bound JSON schema (`grid_json_schema_id`), so `connect()` + `validate_rows()` returns the same per-row `validation_results`. This is your primary contributor-side check for file-based tasks — run it before `synchronize()`.
+
+After you synchronize, Synapse validates each file's annotations against the schema bound to the task's folder. To check the results, use the folder's validation methods. The folder ID is the task's `upload_folder_id`:
+
+```python
+from synapseclient.models import FileBasedMetadataTaskProperties, Folder
+
+if isinstance(curation_task.task_properties, FileBasedMetadataTaskProperties):
+    folder = Folder(id=curation_task.task_properties.upload_folder_id)
+
+    stats = folder.get_schema_validation_statistics()
+    print(f"Valid files: {stats.number_of_valid_children}")
+    print(f"Invalid files: {stats.number_of_invalid_children}")
+    print(f"Not yet validated: {stats.number_of_unknown_children}")
+
+    for result in folder.get_invalid_validation():
+        print(f"{result.validation_response.object_id}: {result.validation_error_message}")
+        print(f"  All messages: {result.all_validation_messages}")
+```
+
+Synapse validates files in the background, so files you just changed can show as not yet validated. Wait a short time and run the check again. `get_invalid_validation()` checks only the files directly in the folder, not files in subfolders.
 
 ## Appendix
 
@@ -395,8 +425,11 @@ Deleting is permanent — you can no longer synchronize from this session. If yo
 - [Grid.synchronize][synapseclient.models.Grid.synchronize] - Synchronize a Grid session against its source RecordSet or file view, pulling in schema/data changes and (for `PULL_PUSH`) writing edits back and generating validation results
 - [Grid.delete][synapseclient.models.Grid.delete] - Delete a Grid session
 - [RecordSet.get_detailed_validation_results][synapseclient.models.RecordSet.get_detailed_validation_results] - Retrieve the row-level validation report for a RecordSet
+- [Folder.get_schema_validation_statistics][synapseclient.models.Folder.get_schema_validation_statistics] - Count the valid, invalid, and not-yet-validated files in a folder
+- [Folder.get_invalid_validation][synapseclient.models.Folder.get_invalid_validation] - List the files in a folder that fail schema validation
 <!-- markdownlint-enable MD052 -->
 
 ### Related Documentation
 
-- [How to Set Up Metadata Curation Workflows](metadata_curation.md) - The administrator-facing companion to this guide
+- [How to Create and Manage Metadata Workflows in Curator](metadata_curation.md) - The administrator-facing companion to this guide
+- [How to Run Compute Tasks](compute_tasks.md) - Tasks that a program completes instead of a person
