@@ -28,7 +28,11 @@ from synapseclient.core.utils import (
     test_import_pandas,
 )
 from synapseclient.models import Activity, Annotations
-from synapseclient.models.mixins import AccessControllable, BaseJSONSchema
+from synapseclient.models.mixins import (
+    AccessControllable,
+    BaseJSONSchema,
+    UploadDestinationMixin,
+)
 from synapseclient.models.services.search import get_id
 from synapseclient.models.services.storable_entity import store_entity
 from synapseclient.models.services.storable_entity_components import (
@@ -360,7 +364,12 @@ class RecordSetSynchronousProtocol(Protocol):
 
 @dataclass()
 @async_to_sync
-class RecordSet(RecordSetSynchronousProtocol, AccessControllable, BaseJSONSchema):
+class RecordSet(
+    RecordSetSynchronousProtocol,
+    AccessControllable,
+    BaseJSONSchema,
+    UploadDestinationMixin,
+):
     """
     A RecordSet entity captures record-based metadata as a special type of CSV.
     The record set content can be curated using the grid services.

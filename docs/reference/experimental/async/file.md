@@ -16,6 +16,7 @@
         - change_metadata_async
         - get_permissions_async
         - get_acl_async
+        - get_upload_destination_async
         - set_permissions_async
         - delete_permissions_async
         - list_acl_async

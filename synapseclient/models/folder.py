@@ -18,6 +18,7 @@ from synapseclient.models.mixins import (
     ContainerEntityJSONSchema,
     ProjectSettingsMixin,
     StorableContainer,
+    UploadDestinationMixin,
 )
 from synapseclient.models.protocols.folder_protocol import FolderSynchronousProtocol
 from synapseclient.models.services.search import get_id
@@ -49,6 +50,7 @@ class Folder(
     StorableContainer,
     ContainerEntityJSONSchema,
     ProjectSettingsMixin,
+    UploadDestinationMixin,
 ):
     """Folder is a hierarchical container for organizing data in Synapse.
 

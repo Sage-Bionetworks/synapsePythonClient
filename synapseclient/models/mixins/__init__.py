@@ -26,12 +26,14 @@ from synapseclient.models.mixins.storage_location_mixin import (
     ProjectSettingsMixin,
     StorageLocationConfigurable,
 )
+from synapseclient.models.mixins.upload_destination import UploadDestinationMixin
 
 __all__ = [
     "AccessControllable",
     "ProjectSettingsMixin",
     "StorableContainer",
     "StorageLocationConfigurable",
+    "UploadDestinationMixin",
     "AsynchronousCommunicator",
     "BaseJSONSchema",
     "ContainerEntityJSONSchema",
