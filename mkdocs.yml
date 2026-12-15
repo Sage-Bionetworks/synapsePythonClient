@@ -52,7 +52,6 @@ nav:
           - Storage Location: tutorials/python/storage_location.md
           - Proxy Storage Location: tutorials/python/proxy_storage_location.md
           - Migration: tutorials/python/migration.md
-        # - Move Files and Folders: tutorials/python/move_files_and_folders.md
       - Working with the Command Line Client: tutorials/command_line_client.md
       # - Working with file versioning: tutorials/file_versioning.md
       # - Working with tables: tutorials/tables.md
@@ -177,6 +176,7 @@ nav:
       - Asyncio Changes in Python 3.14: explanations/asyncio_in_python_3_14.md
       - Curator Data model: explanations/curator_data_model.md
       - Storage Location Architecture: explanations/storage_location_architecture.md
+      - Move, Copy, or Migrate Files: explanations/move_copy_migrate.md
       - Upload Resume: explanations/upload_resume.md
   - News:
       - news.md

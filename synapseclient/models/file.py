@@ -218,6 +218,8 @@ class File(FileSynchronousProtocol, AccessControllable, BaseJSONSchema):
         description: The description of this file. Must be 1000 characters or less.
         parent_id: The ID of the Entity that is the parent of this Entity. Setting this
             to a new value and storing it will move this File under the new parent.
+            Moving doesn't change where the file's data is stored, and it raises an
+            error if the new parent uses a different storage location.
         version_label: The version label for this entity. Updates to the entity will
             increment the version number.
         version_comment: The version comment for this entity
@@ -1205,6 +1207,11 @@ class File(FileSynchronousProtocol, AccessControllable, BaseJSONSchema):
         """
         Copy the file to another Synapse location. Defaults to the latest version of the
         file, or the version_number specified in the instance.
+
+        A copy is a new entity that points to the same stored data as the original.
+        The data isn't copied into the destination's storage location, and copying
+        into a destination that uses a different storage location raises an error.
+        See [Move, copy, or migrate files][move-copy-migrate].
 
         Arguments:
             parent_id: Synapse ID of a folder/project that the copied entity is being

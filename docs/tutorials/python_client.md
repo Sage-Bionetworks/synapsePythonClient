@@ -31,8 +31,8 @@ By the end of these tutorials you'll have:
 - Methods to [upload data in bulk](./python/upload_data_in_bulk.md)
 - Methods to [download data in bulk](./python/download_data_in_bulk.md)
 - Methods to [download files by Synapse ID](./python/download_data_by_synid.md)
-- Methods to [move files and folders](./python/move_files_and_folders.md)
-- Methods to [migrate data to other storage locations](./python/migrate_data_to_other_storage_locations.md)
+- Methods to [move, copy, or migrate files](../explanations/move_copy_migrate.md),
+  including moving data to other storage locations
 
 
 ## More Information

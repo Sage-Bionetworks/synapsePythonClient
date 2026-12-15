@@ -133,6 +133,11 @@ class ProjectSynchronousProtocol(Protocol):
         Copy the project to another Synapse project. This will recursively copy all
         Tables, Links, Files, and Folders within the project.
 
+        A copy is a new entity that points to the same stored data as the original.
+        The data isn't copied into the destination's storage location, and copying
+        into a destination that uses a different storage location raises an error.
+        See [Move, copy, or migrate files][move-copy-migrate].
+
         Arguments:
             destination_id: Synapse ID of a project to copy to.
             copy_annotations: True to copy the annotations.

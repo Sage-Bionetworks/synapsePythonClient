@@ -8,6 +8,12 @@ review exactly what will be moved before committing to the transfer.
 This tutorial demonstrates how to index a folder's files and then migrate them
 to a new storage location using the Python client.
 
+!!! note "Migrate, move, or copy?"
+    Migration is the only way to change where existing data is stored. Moving or
+    copying a file changes where its entity appears in Synapse, but its data stays in
+    the original storage location. To choose the right one, see
+    [Move, copy, or migrate files][move-copy-migrate].
+
 [Read more about Custom Storage Locations](https://help.synapse.org/docs/Custom-Storage-Locations.2048327803.html)
 [Read more about setting up storage location](./storage_location.md)
 
@@ -27,6 +33,8 @@ In this tutorial you will:
   [Authentication](../authentication.md) setup.
 * You must have a [Project](./project.md) and a destination storage location
   already created. See the [Storage Locations tutorial](./storage_location.md).
+* You must be the creator of the destination storage location, and have
+  **Can edit** access to the files you migrate.
 * Migration is currently supported **only** between S3 storage locations
   (`SYNAPSE_S3` and `EXTERNAL_S3`) that reside in the **same AWS region**.
 
