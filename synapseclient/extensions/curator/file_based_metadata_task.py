@@ -24,6 +24,7 @@ from synapseclient.core.exceptions import (  # type: ignore
     SynapseError,
     SynapseHTTPError,
 )
+from synapseclient.core.utils import is_synapse_id_str
 from synapseclient.extensions.curator.utils import (
     project_id_from_entity_id,
     resolve_column_order_list,
@@ -589,7 +590,9 @@ def create_file_based_metadata_task(
         TypeError: If scope_ids is a str.
         ValueError: If required parameters are missing, if column_order is
             malformed or names a column that is not on the created EntityView, if
-            an entry in scope_ids is not a Folder, if a folder in the scope is
+            an entry in scope_ids is not a Synapse ID string or has a version
+            suffix, if an entry in
+            scope_ids is not a Folder, if a folder in the scope is
             inside another folder in the scope, or if schema_uri is omitted and the
             folders in the scope do not have the same effective JSON Schema.
         SynapseAuthorizationError: If schema_uri is given and you do not have
@@ -752,8 +755,10 @@ def _normalize_scope_ids(
 
     Duplicate IDs are removed. The first occurrence of each ID and the order are
     kept. If folder_id is in scope_ids, it is removed. The list of the caller is not
-    changed. IDs are compared as given: they are not changed to lower case, and a
-    version suffix is not removed.
+    changed. IDs are compared as given: they are not changed to lower case.
+
+    Each entry must be a Synapse ID str without a version suffix, for example
+    syn123. Folders cannot have versions, so an ID such as syn123.4 is not valid.
 
     Arguments:
         folder_id: The ID of the primary folder.
@@ -766,6 +771,9 @@ def _normalize_scope_ids(
 
     Raises:
         TypeError: If scope_ids is a str.
+        ValueError: If one or more entries in scope_ids are not Synapse ID strings,
+            or have a version suffix. The message lists each entry that is not
+            valid.
     """
     if scope_ids is None:
         return []
@@ -773,6 +781,19 @@ def _normalize_scope_ids(
         raise TypeError(
             "scope_ids must be a list of Synapse IDs, not a str. "
             'Use scope_ids=["syn123"].'
+        )
+
+    invalid_ids: list[Any] = []
+    for scope_id in scope_ids:
+        is_valid = is_synapse_id_str(scope_id) is not None and "." not in scope_id
+        if not is_valid and scope_id not in invalid_ids:
+            invalid_ids.append(scope_id)
+    if invalid_ids:
+        raise ValueError(
+            "scope_ids must contain only Synapse IDs without a version, for "
+            "example 'syn123'. Folders cannot have versions. "
+            "These entries are not valid: "
+            f"{', '.join(repr(scope_id) for scope_id in invalid_ids)}."
         )
 
     seen: set[str] = set()

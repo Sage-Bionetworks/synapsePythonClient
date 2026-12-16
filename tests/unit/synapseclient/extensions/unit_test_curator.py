@@ -4296,6 +4296,33 @@ class TestNormalizeScopeIds:
         ):
             _normalize_scope_ids("syn1", "syn2", self.logger)
 
+    def test_normalize_scope_ids_invalid_ids_raise_value_error(self) -> None:
+        # GIVEN scope_ids with entries that are not Synapse ID strings, an entry
+        # with a version suffix, and one entry that is not valid more than one time
+        scope_ids = ["syn2", "foo", 123, "SYN3", "", "syn4.1", "foo"]
+        # WHEN I normalize it
+        # THEN a ValueError is raised that lists each entry that is not valid one
+        # time, in order
+        with pytest.raises(ValueError) as exc_info:
+            _normalize_scope_ids("syn1", scope_ids, self.logger)
+        assert str(exc_info.value) == (
+            "scope_ids must contain only Synapse IDs without a version, for "
+            "example 'syn123'. Folders cannot have versions. "
+            "These entries are not valid: 'foo', 123, 'SYN3', '', 'syn4.1'."
+        )
+        # AND no warning is logged
+        self.logger.warning.assert_not_called()
+
+    def test_normalize_scope_ids_versioned_id_raises_value_error(self) -> None:
+        # GIVEN scope_ids with only valid Synapse IDs, except one with a version
+        # suffix
+        # WHEN I normalize it
+        # THEN a ValueError names only the versioned ID
+        with pytest.raises(
+            ValueError, match=r"These entries are not valid: 'syn3\.2'\.$"
+        ):
+            _normalize_scope_ids("syn1", ["syn2", "syn3.2"], self.logger)
+
     @pytest.mark.parametrize(
         "scope_ids, expected",
         [
@@ -5453,6 +5480,14 @@ class TestCreateFileBasedMetadataTaskScope:
         # THEN a TypeError is raised before any change in Synapse
         with pytest.raises(TypeError, match="not a str"):
             self._create(scope_ids="syn20", schema_uri="org-schema-0.0.1")
+        assert self._steps() == []
+
+    def test_invalid_scope_ids_raise_before_any_call(self) -> None:
+        # GIVEN scope_ids with an entry that is not a Synapse ID
+        # WHEN I create the task
+        # THEN a ValueError is raised before any change in Synapse
+        with pytest.raises(ValueError, match="These entries are not valid: 'foo'"):
+            self._create(scope_ids=["syn20", "foo"], schema_uri="org-schema-0.0.1")
         assert self._steps() == []
 
     def test_scope_with_schema_uri_order(self) -> None:
