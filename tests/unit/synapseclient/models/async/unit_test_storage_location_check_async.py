@@ -10,6 +10,7 @@ from synapseclient.core.constants.concrete_types import (
     FOLDER_ENTITY,
     RECORD_SET_ENTITY,
 )
+from synapseclient.core.exceptions import SynapseAuthorizationError
 from synapseclient.models import File, FileHandle, Folder, Link, Project, RecordSet
 from synapseclient.models.services.storage_location_check import (
     get_data_storage_location_id,
@@ -387,6 +388,21 @@ class TestGetDataStorageLocationId:
         assert result is None
         mocked_lookup.assert_not_awaited()
 
+    async def test_no_download_permission_returns_none(self) -> None:
+        # GIVEN a file whose file handle isn't loaded, and a user who can't download it
+        file = File(id=SYN_123, data_file_handle_id=FILE_HANDLE_ID)
+
+        # WHEN I get the storage location of its data
+        with patch(
+            DATA_LOOKUP_PATCH,
+            new_callable=AsyncMock,
+            side_effect=SynapseAuthorizationError("not authorized"),
+        ):
+            result = await get_data_storage_location_id(file, synapse_client=self.syn)
+
+        # THEN the storage location is unknown instead of raising
+        assert result is None
+
 
 class TestFileAndRecordSetMoveStorageLocationCheck:
     """Tests for the storage location check in File and RecordSet store_async."""
@@ -492,6 +508,48 @@ class TestFileAndRecordSetMoveStorageLocationCheck:
         # THEN the destination isn't looked up
         mocked_destination.assert_not_awaited()
         mocked_store.assert_awaited_once()
+
+    @pytest.mark.parametrize(
+        "entity_class, module",
+        [(File, "file"), (RecordSet, "recordset")],
+        ids=["file", "record_set"],
+    )
+    async def test_move_without_download_permission(
+        self, entity_class, module, mocked_logger
+    ) -> None:
+        # GIVEN a retrieved entity without its file handle, as for a user who can
+        # edit it but can't download it, whose parent is changed
+        entity = self._retrieved(entity_class)
+        entity.file_handle = None
+        entity._set_last_persistent_instance()
+        entity.parent_id = NEW_PARENT_ID
+
+        # WHEN I store it
+        with (
+            patch(
+                DATA_LOOKUP_PATCH,
+                new_callable=AsyncMock,
+                side_effect=SynapseAuthorizationError("not authorized"),
+            ),
+            patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_destination,
+            patch(
+                f"synapseclient.models.{module}.store_entity",
+                new_callable=AsyncMock,
+                return_value=self._stored_entity(entity_class, NEW_PARENT_ID),
+            ) as mocked_store,
+            patch(
+                f"synapseclient.models.{module}.store_entity_components",
+                new_callable=AsyncMock,
+                return_value=False,
+            ),
+        ):
+            result = await entity.store_async(synapse_client=self.syn)
+
+        # THEN the entity is still moved, without a warning
+        mocked_store.assert_awaited_once()
+        assert result.parent_id == NEW_PARENT_ID
+        mocked_destination.assert_not_awaited()
+        assert _storage_warnings(mocked_logger) == []
 
 
 FACTORY_GET_PATCH = "synapseclient.operations.get_async"
