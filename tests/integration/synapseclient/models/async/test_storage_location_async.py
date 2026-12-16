@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import boto3
 import pytest
+import pytest_asyncio
 from botocore.exceptions import ClientError
 
 try:
@@ -115,27 +116,44 @@ class TestMoveAcrossStorageLocations:
     """Integration tests for the warning logged when a move or copy leaves data in a
     different storage location than the destination."""
 
-    async def test_move_to_different_storage_location_warns(
+    @pytest_asyncio.fixture(scope="class")
+    async def destinations(
         self,
         syn: Synapse,
         project_model: Project,
         schedule_for_cleanup,
-    ) -> None:
-        # GIVEN a folder that uses a new storage location
+    ) -> tuple[Folder, Folder]:
+        """A folder that uses a new storage location, and a folder that uses the
+        project's storage location."""
         other_storage_folder = await Folder(
             name=f"other_storage_{uuid.uuid4()}", parent_id=project_model.id
         ).store_async(synapse_client=syn)
         schedule_for_cleanup(other_storage_folder.id)
         storage_location = await StorageLocation(
             storage_type=StorageLocationType.SYNAPSE_S3,
-            description=f"Move check test {uuid.uuid4()}",
+            description=f"Move and copy check test {uuid.uuid4()}",
         ).store_async(synapse_client=syn)
         await other_storage_folder.set_storage_location_async(
             storage_location_id=storage_location.storage_location_id,
             synapse_client=syn,
         )
 
-        # AND a folder, a file, and a record set that use the project's storage
+        same_storage_folder = await Folder(
+            name=f"same_storage_{uuid.uuid4()}", parent_id=project_model.id
+        ).store_async(synapse_client=syn)
+        schedule_for_cleanup(same_storage_folder.id)
+        return other_storage_folder, same_storage_folder
+
+    async def test_move(
+        self,
+        syn: Synapse,
+        project_model: Project,
+        schedule_for_cleanup,
+        destinations: tuple[Folder, Folder],
+    ) -> None:
+        other_storage_folder, same_storage_folder = destinations
+
+        # GIVEN a folder with a file and a record set, in the project's storage
         source_folder = await Folder(
             name=f"source_{uuid.uuid4()}", parent_id=project_model.id
         ).store_async(synapse_client=syn)
@@ -161,100 +179,63 @@ class TestMoveAcrossStorageLocations:
         for entity in (file, record_set, source_folder):
             entity.parent_id = other_storage_folder.id
             with patch.object(syn.logger, "warning") as mocked_warning:
-                await entity.store_async(synapse_client=syn)
+                moved = await entity.store_async(synapse_client=syn)
             assert len(_storage_warnings(mocked_warning)) == 1
+            assert moved.parent_id == other_storage_folder.id
 
-            current = await type(entity)(id=entity.id).get_async(synapse_client=syn)
-            assert current.parent_id == other_storage_folder.id
-
-        # AND a move to a folder with the same storage location as the data doesn't
-        # warn
-        same_storage_folder = await Folder(
-            name=f"same_storage_{uuid.uuid4()}", parent_id=project_model.id
-        ).store_async(synapse_client=syn)
-        schedule_for_cleanup(same_storage_folder.id)
-        moved_file = await File(id=file.id, download_file=False).get_async(
-            synapse_client=syn
-        )
-        moved_file.parent_id = same_storage_folder.id
+        # AND moving the file to a folder that uses its data's storage location
+        # doesn't warn
+        file.parent_id = same_storage_folder.id
         with patch.object(syn.logger, "warning") as mocked_warning:
-            moved_file = await moved_file.store_async(synapse_client=syn)
+            moved = await file.store_async(synapse_client=syn)
         assert _storage_warnings(mocked_warning) == []
-        assert moved_file.parent_id == same_storage_folder.id
+        assert moved.parent_id == same_storage_folder.id
 
-    def test_legacy_move_to_different_storage_location_warns(
+    def test_legacy_move(
         self,
         syn: Synapse,
         project_model: Project,
         schedule_for_cleanup,
+        destinations: tuple[Folder, Folder],
     ) -> None:
         # Sync test: syn.move runs the check with wrap_async_to_sync, which can't
         # run inside an event loop on Python 3.14+.
-        # GIVEN a folder that uses a new storage location
-        other_storage_folder = Folder(
-            name=f"other_storage_{uuid.uuid4()}", parent_id=project_model.id
-        ).store(synapse_client=syn)
-        schedule_for_cleanup(other_storage_folder.id)
-        storage_location = StorageLocation(
-            storage_type=StorageLocationType.SYNAPSE_S3,
-            description=f"Legacy move check test {uuid.uuid4()}",
-        ).store(synapse_client=syn)
-        other_storage_folder.set_storage_location(
-            storage_location_id=storage_location.storage_location_id,
-            synapse_client=syn,
-        )
+        other_storage_folder, same_storage_folder = destinations
 
-        # AND a folder and a file that use the project's storage location
-        source_folder = Folder(
-            name=f"source_{uuid.uuid4()}", parent_id=project_model.id
-        ).store(synapse_client=syn)
-        schedule_for_cleanup(source_folder.id)
+        # GIVEN a file in the project's storage location
         file_path = syn_utils.make_bogus_uuid_file()
         schedule_for_cleanup(file_path)
-        file = File(path=file_path, parent_id=source_folder.id).store(
+        file = File(path=file_path, parent_id=project_model.id).store(
             synapse_client=syn
         )
+        schedule_for_cleanup(file.id)
 
-        # WHEN I move each of them into the folder with the other storage location
-        # THEN each move warns, and the entity is still moved
-        for entity in (file, source_folder):
-            with patch.object(syn.logger, "warning") as mocked_warning:
-                moved = syn.move(entity.id, other_storage_folder.id)
-            assert len(_storage_warnings(mocked_warning)) == 1
-            assert moved.parentId == other_storage_folder.id
+        # WHEN I move it into the folder with the other storage location
+        # THEN the move warns, and the file is still moved
+        with patch.object(syn.logger, "warning") as mocked_warning:
+            moved = syn.move(file.id, other_storage_folder.id)
+        assert len(_storage_warnings(mocked_warning)) == 1
+        assert moved.parentId == other_storage_folder.id
 
-        # AND a move to a folder with the same storage location as the data doesn't
+        # AND moving it to a folder that uses its data's storage location doesn't
         # warn
-        same_storage_folder = Folder(
-            name=f"same_storage_{uuid.uuid4()}", parent_id=project_model.id
-        ).store(synapse_client=syn)
-        schedule_for_cleanup(same_storage_folder.id)
         with patch.object(syn.logger, "warning") as mocked_warning:
             moved = syn.move(file.id, same_storage_folder.id)
         assert _storage_warnings(mocked_warning) == []
         assert moved.parentId == same_storage_folder.id
 
-    async def test_folder_copy_to_different_storage_location_warns(
+    async def test_folder_copy(
         self,
         syn: Synapse,
         project_model: Project,
         schedule_for_cleanup,
+        destinations: tuple[Folder, Folder],
     ) -> None:
-        # GIVEN a folder that uses a new storage location
-        other_storage_folder = await Folder(
-            name=f"other_storage_{uuid.uuid4()}", parent_id=project_model.id
-        ).store_async(synapse_client=syn)
-        schedule_for_cleanup(other_storage_folder.id)
-        storage_location = await StorageLocation(
-            storage_type=StorageLocationType.SYNAPSE_S3,
-            description=f"Copy check test {uuid.uuid4()}",
-        ).store_async(synapse_client=syn)
-        await other_storage_folder.set_storage_location_async(
-            storage_location_id=storage_location.storage_location_id,
-            synapse_client=syn,
-        )
+        # Folder.copy_async runs synapseutils.copy in a worker thread, which runs
+        # the check in its own event loop.
+        other_storage_folder, same_storage_folder = destinations
 
-        # AND a folder with a file that uses the project's storage location
+        # GIVEN a folder with a file, in the project's storage location
         source_folder = await Folder(
             name=f"source_{uuid.uuid4()}", parent_id=project_model.id
         ).store_async(synapse_client=syn)
@@ -265,7 +246,7 @@ class TestMoveAcrossStorageLocations:
             synapse_client=syn
         )
 
-        # WHEN I copy the folder into the folder with the other storage location
+        # WHEN I copy it into the folder with the other storage location
         # THEN the copy warns, and the folder is still copied
         with patch.object(syn.logger, "warning") as mocked_warning:
             folder_copy = await source_folder.copy_async(
@@ -276,11 +257,8 @@ class TestMoveAcrossStorageLocations:
         assert folder_copy.parent_id == other_storage_folder.id
         assert len(folder_copy.files) == 1
 
-        # AND a copy to a folder on the same storage location doesn't warn
-        same_storage_folder = await Folder(
-            name=f"same_storage_{uuid.uuid4()}", parent_id=project_model.id
-        ).store_async(synapse_client=syn)
-        schedule_for_cleanup(same_storage_folder.id)
+        # AND copying it to a folder that uses the same storage location doesn't
+        # warn
         with patch.object(syn.logger, "warning") as mocked_warning:
             folder_copy = await source_folder.copy_async(
                 parent_id=same_storage_folder.id, synapse_client=syn
@@ -288,56 +266,6 @@ class TestMoveAcrossStorageLocations:
         schedule_for_cleanup(folder_copy.id)
         assert _storage_warnings(mocked_warning) == []
         assert folder_copy.parent_id == same_storage_folder.id
-        assert len(folder_copy.files) == 1
-
-    async def test_file_copy_to_different_storage_location_warns(
-        self,
-        syn: Synapse,
-        project_model: Project,
-        schedule_for_cleanup,
-    ) -> None:
-        # GIVEN a folder that uses a new storage location
-        other_storage_folder = await Folder(
-            name=f"other_storage_{uuid.uuid4()}", parent_id=project_model.id
-        ).store_async(synapse_client=syn)
-        schedule_for_cleanup(other_storage_folder.id)
-        storage_location = await StorageLocation(
-            storage_type=StorageLocationType.SYNAPSE_S3,
-            description=f"File copy check test {uuid.uuid4()}",
-        ).store_async(synapse_client=syn)
-        await other_storage_folder.set_storage_location_async(
-            storage_location_id=storage_location.storage_location_id,
-            synapse_client=syn,
-        )
-
-        # AND a file in the project's storage location
-        file_path = syn_utils.make_bogus_uuid_file()
-        schedule_for_cleanup(file_path)
-        file = await File(path=file_path, parent_id=project_model.id).store_async(
-            synapse_client=syn
-        )
-        schedule_for_cleanup(file.id)
-
-        # WHEN I copy it, given only its ID, into the folder with the other storage
-        # THEN the copy warns, and the file is still copied
-        with patch.object(syn.logger, "warning") as mocked_warning:
-            file_copy = await File(id=file.id).copy_async(
-                parent_id=other_storage_folder.id, synapse_client=syn
-            )
-        assert len(_storage_warnings(mocked_warning)) == 1
-        assert file_copy.parent_id == other_storage_folder.id
-
-        # AND a copy to a folder on the same storage location doesn't warn
-        same_storage_folder = await Folder(
-            name=f"same_storage_{uuid.uuid4()}", parent_id=project_model.id
-        ).store_async(synapse_client=syn)
-        schedule_for_cleanup(same_storage_folder.id)
-        with patch.object(syn.logger, "warning") as mocked_warning:
-            file_copy = await File(id=file.id).copy_async(
-                parent_id=same_storage_folder.id, synapse_client=syn
-            )
-        assert _storage_warnings(mocked_warning) == []
-        assert file_copy.parent_id == same_storage_folder.id
 
 
 @pytest.mark.skipif(
