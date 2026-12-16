@@ -1,9 +1,10 @@
-"""Checks that stop an entity from being moved or copied to a place that uses a
-different storage location.
+"""Warnings for when an entity is moved or copied to a place that uses a different
+storage location.
 
 Moving or copying an entity changes where it appears in Synapse, but not where its
-data is stored. Raising an error here stops data from staying in a storage location
-the destination doesn't use, and points users to migration instead.
+data is stored. Some users want exactly that, so these checks only warn: they tell
+users that the data stays where it is, and point them to migration if they want to
+change that.
 """
 
 from typing import TYPE_CHECKING
@@ -54,7 +55,7 @@ async def get_data_storage_location_id(
     return response.get("fileHandle", {}).get("storageLocationId")
 
 
-async def ensure_same_storage_location(
+async def warn_if_storage_location_differs(
     *,
     entity_type: str,
     entity_id: str,
@@ -63,11 +64,11 @@ async def ensure_same_storage_location(
     operation: str = "move",
     synapse_client: Synapse | None = None,
 ) -> None:
-    """Raise an error if an entity's storage location differs from the storage
+    """Log a warning if an entity's storage location differs from the storage
     location that the destination uploads to.
 
     Arguments:
-        entity_type: The kind of entity, used in the error message, for example
+        entity_type: The kind of entity, used in the warning, for example
             "folder" or "file".
         entity_id: The Synapse ID of the entity being moved or copied.
         current_storage_location_id: The storage location the entity uses now. For a
@@ -75,14 +76,11 @@ async def ensure_same_storage_location(
             the storage location of its data. If None (for example, a file with an
             external URL), the check is skipped.
         destination_id: The Synapse ID of the new parent or copy destination.
-        operation: The operation being checked, used in the error message: "move"
-            or "copy".
+        operation: The operation being checked, used in the warning: "move" or
+            "copy".
         synapse_client: If not passed in and caching was not disabled by
             `Synapse.allow_client_caching(False)` this will use the last created
             instance from the Synapse class constructor.
-
-    Raises:
-        ValueError: If the two storage locations differ.
     """
     if current_storage_location_id is None:
         return
@@ -93,25 +91,28 @@ async def ensure_same_storage_location(
     destination_storage_location_id = destination.get("storageLocationId")
 
     if str(current_storage_location_id) != str(destination_storage_location_id):
-        raise ValueError(
-            f"Cannot {operation} {entity_type} {entity_id} to {destination_id}: the "
+        gerund = "Moving" if operation == "move" else "Copying"
+        Synapse.get_client(synapse_client=synapse_client).logger.warning(
+            f"{gerund} {entity_type} {entity_id} to {destination_id}: the "
             f"{entity_type} uses storage location {current_storage_location_id}, but "
             f"{destination_id} uses storage location "
             f"{destination_storage_location_id}. A {operation} doesn't change where "
-            "the data is stored. To change where the data is stored, migrate it, or "
-            "download and re-upload it. See 'Move, copy, or migrate files' under "
-            "Further Reading in the Python client docs."
+            "data is stored, so the data stays in storage location "
+            f"{current_storage_location_id}. To store it in storage location "
+            f"{destination_storage_location_id}, migrate it, or download and "
+            "re-upload it. See 'Move, copy, or migrate files' under Further Reading "
+            "in the Python client docs."
         )
 
 
-async def ensure_move_keeps_storage_location(
+async def warn_if_move_storage_location_differs(
     *,
     entity_id: str,
     destination_id: str,
     synapse_client: Synapse | None = None,
 ) -> None:
-    """Raise an error before an entity is moved if the move would leave it in a
-    different storage location than its new parent.
+    """Log a warning if a move would leave an entity in a different storage
+    location than its new parent.
 
     For a File or RecordSet, compares where its data is stored. For a Folder,
     compares its own storage location. Other entity types, such as tables and
@@ -123,9 +124,6 @@ async def ensure_move_keeps_storage_location(
         synapse_client: If not passed in and caching was not disabled by
             `Synapse.allow_client_caching(False)` this will use the last created
             instance from the Synapse class constructor.
-
-    Raises:
-        ValueError: If the storage locations differ.
     """
     # Imported lazily: synapseclient.operations imports synapseclient.models
     from synapseclient.models import File, Folder, RecordSet
@@ -157,7 +155,7 @@ async def ensure_move_keeps_storage_location(
     else:
         return
 
-    await ensure_same_storage_location(
+    await warn_if_storage_location_differs(
         entity_type=entity_type,
         entity_id=entity_id,
         current_storage_location_id=current_storage_location_id,
@@ -167,7 +165,7 @@ async def ensure_move_keeps_storage_location(
     )
 
 
-async def ensure_copy_keeps_storage_location(
+async def warn_if_copy_storage_location_differs(
     *,
     entity_id: str,
     destination_id: str,
@@ -175,8 +173,8 @@ async def ensure_copy_keeps_storage_location(
     exclude_types: list[str] | None = None,
     synapse_client: Synapse | None = None,
 ) -> None:
-    """Raise an error before anything is copied if the copy would point to data in
-    a different storage location than the destination.
+    """Log a warning if a copy would point to data in a different storage location
+    than the destination.
 
     For a File, compares where the data of the version being copied is stored. For a
     Folder or Project, compares its own storage location; the check is skipped when
@@ -192,9 +190,6 @@ async def ensure_copy_keeps_storage_location(
         synapse_client: If not passed in and caching was not disabled by
             `Synapse.allow_client_caching(False)` this will use the last created
             instance from the Synapse class constructor.
-
-    Raises:
-        ValueError: If the storage locations differ.
     """
     # Imported lazily: synapseclient.operations imports synapseclient.models
     from synapseclient.models import File, Folder, Project
@@ -225,7 +220,7 @@ async def ensure_copy_keeps_storage_location(
     else:
         return
 
-    await ensure_same_storage_location(
+    await warn_if_storage_location_differs(
         entity_type=entity_type,
         entity_id=entity_id,
         current_storage_location_id=current_storage_location_id,

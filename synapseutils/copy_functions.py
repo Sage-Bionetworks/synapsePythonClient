@@ -390,16 +390,16 @@ def copy(
     entitySubPageId = kwargs.get("entitySubPageId", None)
     destinationSubPageId = kwargs.get("destinationSubPageId", None)
 
-    # A copy points to the same stored data as the original, so stop before
-    # anything is copied if the destination uses a different storage location.
+    # A copy points to the same stored data as the original, so warn if the
+    # destination uses a different storage location.
     # Imported lazily to avoid a circular import with synapseclient.models
     from synapseclient.core.async_utils import wrap_async_to_sync
     from synapseclient.models.services.storage_location_check import (
-        ensure_copy_keeps_storage_location,
+        warn_if_copy_storage_location_differs,
     )
 
     wrap_async_to_sync(
-        ensure_copy_keeps_storage_location(
+        warn_if_copy_storage_location_differs(
             entity_id=synapseclient.core.utils.id_of(entity),
             destination_id=destinationId,
             version_number=kwargs.get("version", None),

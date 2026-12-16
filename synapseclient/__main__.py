@@ -1245,11 +1245,11 @@ def build_parser():
         help="Moves a file, record set, or folder in Synapse",
         description=(
             "Moves a file, record set, or folder in Synapse. Moving changes only "
-            "the parent: the "
-            "data stays in its current storage location. If the new parent uses a "
-            "different storage location, the move fails. To change where data is "
-            "stored, migrate it, or download and re-upload it. See 'Move, copy, or "
-            "migrate files' under Further Reading in the Python client docs."
+            "the parent: the data stays in its current storage location. If the new "
+            "parent uses a different storage location, a warning is shown. To change "
+            "where data is stored, migrate it, or download and re-upload it. See "
+            "'Move, copy, or migrate files' under Further Reading in the Python "
+            "client docs."
         ),
     )
     parser_mv.add_argument(
@@ -1279,7 +1279,7 @@ def build_parser():
             "projects by recursively copying all sub-content. A copied file points to "
             "the same stored data as the original, so the copy stays in the "
             "original's storage location. If the destination uses a different "
-            "storage location, the copy fails. To change where data is stored, "
+            "storage location, a warning is shown. To change where data is stored, "
             "migrate it, or download and re-upload it. See 'Move, copy, or migrate "
             "files' under Further Reading in the Python client docs."
         ),

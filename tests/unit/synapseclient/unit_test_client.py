@@ -1438,7 +1438,7 @@ class TestPrivateGetEntityBundle:
 
 MOVE_STORAGE_LOCATION_CHECK = (
     "synapseclient.models.services.storage_location_check."
-    "ensure_move_keeps_storage_location"
+    "warn_if_move_storage_location_differs"
 )
 
 
@@ -1461,27 +1461,6 @@ def test_move(syn: Synapse) -> None:
             entity_id="syn123", destination_id="syn789", synapse_client=syn
         )
         syn_store_patch.assert_called_once_with(moved_entity, forceVersion=False)
-
-
-def test_move_to_different_storage_location_raises(syn: Synapse) -> None:
-    # GIVEN a folder whose new parent uses a different storage location
-    entity = Folder(name="folder", parent="syn456", id="syn123")
-    with (
-        patch.object(syn, "get", return_value=entity),
-        patch.object(syn, "store") as syn_store_patch,
-        patch(
-            MOVE_STORAGE_LOCATION_CHECK,
-            new_callable=AsyncMock,
-            side_effect=ValueError("Cannot move folder"),
-        ),
-    ):
-        # WHEN I move it THEN the move raises
-        with pytest.raises(ValueError, match="Cannot move folder"):
-            syn.move("syn123", "syn789")
-
-    # AND nothing is stored
-    syn_store_patch.assert_not_called()
-    assert entity.parentId == "syn456"
 
 
 def test_delete_bad_attribute(syn: Synapse) -> None:

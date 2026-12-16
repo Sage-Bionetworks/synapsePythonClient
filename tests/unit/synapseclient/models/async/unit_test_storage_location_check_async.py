@@ -1,6 +1,6 @@
 """Unit tests for the storage location checks on moves and copies."""
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -12,10 +12,10 @@ from synapseclient.core.constants.concrete_types import (
 )
 from synapseclient.models import File, FileHandle, Folder, Link, Project, RecordSet
 from synapseclient.models.services.storage_location_check import (
-    ensure_copy_keeps_storage_location,
-    ensure_move_keeps_storage_location,
-    ensure_same_storage_location,
     get_data_storage_location_id,
+    warn_if_copy_storage_location_differs,
+    warn_if_move_storage_location_differs,
+    warn_if_storage_location_differs,
 )
 
 SYN_123 = "syn123"
@@ -32,8 +32,24 @@ def _destination(storage_location_id: int) -> dict[str, int | str]:
     return {"storageLocationId": storage_location_id, "uploadType": "S3"}
 
 
-class TestEnsureSameStorageLocation:
-    """Tests for ensure_same_storage_location."""
+def _storage_warnings(logger: MagicMock) -> list[str]:
+    """The storage location warnings logged on a mocked logger."""
+    return [
+        str(call.args[0])
+        for call in logger.warning.call_args_list
+        if "storage location" in str(call.args[0])
+    ]
+
+
+@pytest.fixture(autouse=True)
+def mocked_logger(syn: Synapse):
+    """Capture warnings logged through the test client."""
+    with patch.object(syn, "logger") as logger:
+        yield logger
+
+
+class TestWarnIfStorageLocationDiffers:
+    """Tests for warn_if_storage_location_differs."""
 
     @pytest.fixture(autouse=True, scope="function")
     def init_syn(self, syn: Synapse) -> None:
@@ -44,7 +60,9 @@ class TestEnsureSameStorageLocation:
         [(1, 1), ("12345", 12345)],
         ids=["same_int", "str_and_int"],
     )
-    async def test_same_storage_location_passes(self, current, destination) -> None:
+    async def test_same_storage_location_does_not_warn(
+        self, current, destination, mocked_logger
+    ) -> None:
         # GIVEN a destination that uses the same storage location
         with patch(
             CHECK_PATCH,
@@ -52,7 +70,7 @@ class TestEnsureSameStorageLocation:
             return_value=_destination(destination),
         ) as mocked_get:
             # WHEN I check
-            await ensure_same_storage_location(
+            await warn_if_storage_location_differs(
                 entity_type="folder",
                 entity_id=SYN_123,
                 current_storage_location_id=current,
@@ -60,39 +78,45 @@ class TestEnsureSameStorageLocation:
                 synapse_client=self.syn,
             )
 
-        # THEN no error is raised and the destination was looked up
+        # THEN no warning is logged and the destination was looked up
+        assert _storage_warnings(mocked_logger) == []
         mocked_get.assert_awaited_once_with(
             entity_id=NEW_PARENT_ID, synapse_client=self.syn
         )
 
-    async def test_different_storage_location_raises(self) -> None:
+    @pytest.mark.parametrize(
+        "operation, gerund", [("move", "Moving"), ("copy", "Copying")]
+    )
+    async def test_different_storage_location_warns(
+        self, operation, gerund, mocked_logger
+    ) -> None:
         # GIVEN a destination that uses a different storage location
         with patch(
             CHECK_PATCH, new_callable=AsyncMock, return_value=_destination(12345)
         ):
             # WHEN I check
-            # THEN an error names both storage locations and points to migration
-            with pytest.raises(ValueError) as error:
-                await ensure_same_storage_location(
-                    entity_type="folder",
-                    entity_id=SYN_123,
-                    current_storage_location_id=1,
-                    destination_id=NEW_PARENT_ID,
-                    operation="move",
-                    synapse_client=self.syn,
-                )
+            await warn_if_storage_location_differs(
+                entity_type="folder",
+                entity_id=SYN_123,
+                current_storage_location_id=1,
+                destination_id=NEW_PARENT_ID,
+                operation=operation,
+                synapse_client=self.syn,
+            )
 
-        message = str(error.value)
-        assert f"Cannot move folder {SYN_123} to {NEW_PARENT_ID}" in message
-        assert "storage location 1" in message
+        # THEN one warning names both storage locations and points to migration
+        warnings = _storage_warnings(mocked_logger)
+        assert len(warnings) == 1
+        message = warnings[0]
+        assert f"{gerund} folder {SYN_123} to {NEW_PARENT_ID}" in message
+        assert "the data stays in storage location 1" in message
         assert "storage location 12345" in message
-        assert "'Move, copy, or migrate files' under Further Reading" in message
 
     async def test_no_current_storage_location_skips_check(self) -> None:
         # GIVEN an entity without a storage location, such as an external URL file
         with patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_get:
             # WHEN I check
-            await ensure_same_storage_location(
+            await warn_if_storage_location_differs(
                 entity_type="file",
                 entity_id=SYN_123,
                 current_storage_location_id=None,
@@ -129,12 +153,12 @@ class TestFolderMoveStorageLocationCheck:
         }
 
     @pytest.mark.parametrize(
-        "current_id, destination_id, should_raise",
+        "current_id, destination_id, should_warn",
         [(1, 1, False), (1, 12345, True)],
-        ids=["same_location_moves", "different_location_raises"],
+        ids=["same_location", "different_location_warns"],
     )
     async def test_move_after_get(
-        self, current_id, destination_id, should_raise
+        self, current_id, destination_id, should_warn, mocked_logger
     ) -> None:
         # GIVEN a retrieved folder whose parent is changed
         folder = self._retrieved_folder()
@@ -164,16 +188,16 @@ class TestFolderMoveStorageLocationCheck:
                 return_value=False,
             ),
         ):
-            if should_raise:
-                # THEN a mismatch raises before the folder is updated
-                with pytest.raises(ValueError, match="Cannot move folder"):
-                    await folder.store_async(synapse_client=self.syn)
-                mocked_store.assert_not_awaited()
-            else:
-                # THEN a match moves the folder
-                result = await folder.store_async(synapse_client=self.syn)
-                mocked_store.assert_awaited_once()
-                assert result.parent_id == NEW_PARENT_ID
+            result = await folder.store_async(synapse_client=self.syn)
+
+        # THEN the folder is moved
+        mocked_store.assert_awaited_once()
+        assert result.parent_id == NEW_PARENT_ID
+        # AND a warning is logged only when the storage locations differ
+        warnings = _storage_warnings(mocked_logger)
+        assert len(warnings) == (1 if should_warn else 0)
+        if should_warn:
+            assert f"Moving folder {SYN_123}" in warnings[0]
 
     async def test_no_parent_change_skips_check(self) -> None:
         # GIVEN a retrieved folder with only its description changed
@@ -204,7 +228,7 @@ class TestFolderMoveStorageLocationCheck:
         mocked_destination.assert_not_awaited()
         mocked_store.assert_awaited_once()
 
-    async def test_move_without_get_is_detected(self) -> None:
+    async def test_move_without_get_is_detected(self, mocked_logger) -> None:
         # GIVEN a folder that wasn't retrieved first, given only an ID and new parent
         folder = Folder(id=SYN_123, parent_id=NEW_PARENT_ID)
         existing = Folder(
@@ -235,13 +259,20 @@ class TestFolderMoveStorageLocationCheck:
             patch(
                 "synapseclient.models.folder.store_entity",
                 new_callable=AsyncMock,
+                return_value=self._stored_entity(NEW_PARENT_ID),
             ) as mocked_store,
+            patch(
+                "synapseclient.models.folder.store_entity_components",
+                new_callable=AsyncMock,
+                return_value=False,
+            ),
         ):
-            # THEN the move is detected from the existing folder and raises
-            with pytest.raises(ValueError, match="Cannot move folder"):
-                await folder.store_async(synapse_client=self.syn)
+            await folder.store_async(synapse_client=self.syn)
 
-        mocked_store.assert_not_awaited()
+        # THEN the move is detected from the existing folder and warns
+        assert len(_storage_warnings(mocked_logger)) == 1
+        # AND the folder is still moved
+        mocked_store.assert_awaited_once()
 
 
 FILE_HANDLE_ID = "123456"
@@ -353,12 +384,12 @@ class TestFileAndRecordSetMoveStorageLocationCheck:
         ids=["file", "record_set"],
     )
     @pytest.mark.parametrize(
-        "destination_id, should_raise",
+        "destination_id, should_warn",
         [(1, False), (12345, True)],
-        ids=["same_location_moves", "different_location_raises"],
+        ids=["same_location", "different_location_warns"],
     )
     async def test_move_after_get(
-        self, entity_class, module, destination_id, should_raise
+        self, entity_class, module, destination_id, should_warn, mocked_logger
     ) -> None:
         # GIVEN a retrieved entity whose parent is changed
         entity = self._retrieved(entity_class)
@@ -382,16 +413,13 @@ class TestFileAndRecordSetMoveStorageLocationCheck:
                 return_value=False,
             ),
         ):
-            if should_raise:
-                # THEN a mismatch raises before the entity is updated
-                with pytest.raises(ValueError, match="Cannot move"):
-                    await entity.store_async(synapse_client=self.syn)
-                mocked_store.assert_not_awaited()
-            else:
-                # THEN a match moves the entity
-                result = await entity.store_async(synapse_client=self.syn)
-                mocked_store.assert_awaited_once()
-                assert result.parent_id == NEW_PARENT_ID
+            result = await entity.store_async(synapse_client=self.syn)
+
+        # THEN the entity is moved
+        mocked_store.assert_awaited_once()
+        assert result.parent_id == NEW_PARENT_ID
+        # AND a warning is logged only when the storage locations differ
+        assert len(_storage_warnings(mocked_logger)) == (1 if should_warn else 0)
 
     @pytest.mark.parametrize(
         "entity_class, module",
@@ -427,8 +455,8 @@ class TestFileAndRecordSetMoveStorageLocationCheck:
 FACTORY_GET_PATCH = "synapseclient.operations.get_async"
 
 
-class TestEnsureCopyKeepsStorageLocation:
-    """Tests for ensure_copy_keeps_storage_location."""
+class TestWarnIfCopyStorageLocationDiffers:
+    """Tests for warn_if_copy_storage_location_differs."""
 
     @pytest.fixture(autouse=True, scope="function")
     def init_syn(self, syn: Synapse) -> None:
@@ -443,11 +471,11 @@ class TestEnsureCopyKeepsStorageLocation:
         )
 
     @pytest.mark.parametrize(
-        "destination_id, should_raise",
+        "destination_id, should_warn",
         [(1, False), (12345, True)],
-        ids=["same_location_passes", "different_location_raises"],
+        ids=["same_location", "different_location_warns"],
     )
-    async def test_file(self, destination_id, should_raise) -> None:
+    async def test_file(self, destination_id, should_warn, mocked_logger) -> None:
         # GIVEN a file with its data in storage location 1
         with (
             patch(
@@ -460,19 +488,20 @@ class TestEnsureCopyKeepsStorageLocation:
             ),
         ):
             # WHEN I check a copy of version 2 of it
-            check = ensure_copy_keeps_storage_location(
+            check = warn_if_copy_storage_location_differs(
                 entity_id=SYN_123,
                 destination_id=NEW_PARENT_ID,
                 version_number=2,
                 synapse_client=self.syn,
             )
 
-            # THEN it raises only when the destination uses another location
-            if should_raise:
-                with pytest.raises(ValueError, match="Cannot copy file"):
-                    await check
-            else:
-                await check
+            await check
+
+        # THEN it warns only when the destination uses another location
+        warnings = _storage_warnings(mocked_logger)
+        assert len(warnings) == (1 if should_warn else 0)
+        if should_warn:
+            assert f"Copying file {SYN_123}" in warnings[0]
 
         # AND that version is retrieved without downloading it or following links
         _, kwargs = mocked_get.call_args
@@ -483,12 +512,12 @@ class TestEnsureCopyKeepsStorageLocation:
 
     @pytest.mark.parametrize("container_class", [Folder, Project])
     @pytest.mark.parametrize(
-        "destination_id, should_raise",
+        "destination_id, should_warn",
         [(1, False), (12345, True)],
-        ids=["same_location_passes", "different_location_raises"],
+        ids=["same_location", "different_location_warns"],
     )
     async def test_container(
-        self, container_class, destination_id, should_raise
+        self, container_class, destination_id, should_warn, mocked_logger
     ) -> None:
         # GIVEN a folder or project in storage location 1
         container = container_class(id=SYN_123)
@@ -507,20 +536,19 @@ class TestEnsureCopyKeepsStorageLocation:
             ),
         ):
             # WHEN I check a copy of it
-            check = ensure_copy_keeps_storage_location(
+            check = warn_if_copy_storage_location_differs(
                 entity_id=SYN_123,
                 destination_id=NEW_PARENT_ID,
                 synapse_client=self.syn,
             )
 
-            # THEN it raises only when the destination uses another location
-            if should_raise:
-                with pytest.raises(
-                    ValueError, match=f"Cannot copy {container_class.__name__.lower()}"
-                ):
-                    await check
-            else:
-                await check
+            await check
+
+        # THEN it warns only when the destination uses another location
+        warnings = _storage_warnings(mocked_logger)
+        assert len(warnings) == (1 if should_warn else 0)
+        if should_warn:
+            assert f"Copying {container_class.__name__.lower()}" in warnings[0]
 
     async def test_container_without_files_skips_check(self) -> None:
         # GIVEN a folder copy that excludes files
@@ -536,7 +564,7 @@ class TestEnsureCopyKeepsStorageLocation:
             patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_destination,
         ):
             # WHEN I check it
-            await ensure_copy_keeps_storage_location(
+            await warn_if_copy_storage_location_differs(
                 entity_id=SYN_123,
                 destination_id=NEW_PARENT_ID,
                 exclude_types=["file"],
@@ -558,7 +586,7 @@ class TestEnsureCopyKeepsStorageLocation:
             patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_destination,
         ):
             # WHEN I check a copy of it
-            await ensure_copy_keeps_storage_location(
+            await warn_if_copy_storage_location_differs(
                 entity_id=SYN_123,
                 destination_id=NEW_PARENT_ID,
                 synapse_client=self.syn,
@@ -568,8 +596,8 @@ class TestEnsureCopyKeepsStorageLocation:
         mocked_destination.assert_not_awaited()
 
 
-class TestEnsureMoveKeepsStorageLocation:
-    """Tests for ensure_move_keeps_storage_location."""
+class TestWarnIfMoveStorageLocationDiffers:
+    """Tests for warn_if_move_storage_location_differs."""
 
     @pytest.fixture(autouse=True, scope="function")
     def init_syn(self, syn: Synapse) -> None:
@@ -580,12 +608,12 @@ class TestEnsureMoveKeepsStorageLocation:
         [(File, "file"), (RecordSet, "record set")],
     )
     @pytest.mark.parametrize(
-        "destination_id, should_raise",
+        "destination_id, should_warn",
         [(1, False), (12345, True)],
-        ids=["same_location_passes", "different_location_raises"],
+        ids=["same_location", "different_location_warns"],
     )
     async def test_file_and_record_set(
-        self, entity_class, entity_type, destination_id, should_raise
+        self, entity_class, entity_type, destination_id, should_warn, mocked_logger
     ) -> None:
         # GIVEN a file or record set with its data in storage location 1
         entity = entity_class(
@@ -605,18 +633,19 @@ class TestEnsureMoveKeepsStorageLocation:
             ),
         ):
             # WHEN I check a move of it to a new parent
-            check = ensure_move_keeps_storage_location(
+            check = warn_if_move_storage_location_differs(
                 entity_id=SYN_123,
                 destination_id=NEW_PARENT_ID,
                 synapse_client=self.syn,
             )
 
-            # THEN it raises only when the new parent uses another location
-            if should_raise:
-                with pytest.raises(ValueError, match=f"Cannot move {entity_type}"):
-                    await check
-            else:
-                await check
+            await check
+
+        # THEN it warns only when the new parent uses another location
+        warnings = _storage_warnings(mocked_logger)
+        assert len(warnings) == (1 if should_warn else 0)
+        if should_warn:
+            assert f"Moving {entity_type} {SYN_123}" in warnings[0]
 
         # AND the entity is retrieved without downloading it or following links
         _, kwargs = mocked_get.call_args
@@ -625,11 +654,11 @@ class TestEnsureMoveKeepsStorageLocation:
         assert kwargs["link_options"].follow_link is False
 
     @pytest.mark.parametrize(
-        "destination_id, should_raise",
+        "destination_id, should_warn",
         [(1, False), (12345, True)],
-        ids=["same_location_passes", "different_location_raises"],
+        ids=["same_location", "different_location_warns"],
     )
-    async def test_folder(self, destination_id, should_raise) -> None:
+    async def test_folder(self, destination_id, should_warn, mocked_logger) -> None:
         # GIVEN a folder in storage location 1
         folder = Folder(id=SYN_123, parent_id=OLD_PARENT_ID)
         with (
@@ -647,18 +676,19 @@ class TestEnsureMoveKeepsStorageLocation:
             ),
         ):
             # WHEN I check a move of it to a new parent
-            check = ensure_move_keeps_storage_location(
+            check = warn_if_move_storage_location_differs(
                 entity_id=SYN_123,
                 destination_id=NEW_PARENT_ID,
                 synapse_client=self.syn,
             )
 
-            # THEN it raises only when the new parent uses another location
-            if should_raise:
-                with pytest.raises(ValueError, match="Cannot move folder"):
-                    await check
-            else:
-                await check
+            await check
+
+        # THEN it warns only when the new parent uses another location
+        warnings = _storage_warnings(mocked_logger)
+        assert len(warnings) == (1 if should_warn else 0)
+        if should_warn:
+            assert f"Moving folder {SYN_123}" in warnings[0]
 
     async def test_same_parent_skips_check(self) -> None:
         # GIVEN a folder that is already in the destination
@@ -671,7 +701,7 @@ class TestEnsureMoveKeepsStorageLocation:
             patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_destination,
         ):
             # WHEN I check a "move" to its current parent
-            await ensure_move_keeps_storage_location(
+            await warn_if_move_storage_location_differs(
                 entity_id=SYN_123,
                 destination_id=NEW_PARENT_ID,
                 synapse_client=self.syn,
@@ -692,7 +722,7 @@ class TestEnsureMoveKeepsStorageLocation:
             patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_destination,
         ):
             # WHEN I check a move of it
-            await ensure_move_keeps_storage_location(
+            await warn_if_move_storage_location_differs(
                 entity_id=SYN_123,
                 destination_id=NEW_PARENT_ID,
                 synapse_client=self.syn,

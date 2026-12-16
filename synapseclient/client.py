@@ -1976,10 +1976,12 @@ class Synapse(object):
 
         Moving changes only the entity's parent. It doesn't change where the entity's
         data is stored: the data stays in its current storage location, even if the
-        new parent uploads to a different one. So the move raises an error if the new
-        parent uses a different storage location than the entity. To change where
-        data is stored, migrate it, or download and re-upload it. See "Move, copy,
-        or migrate files" under Further Reading.
+        new parent uploads to a different one. If the new parent uses a different
+        storage location than the entity, a warning is logged. For a file or record
+        set, this compares where its data is stored; for a folder, the storage
+        location the folder uploads to. To change where data is stored, migrate it,
+        or download and re-upload it. See "Move, copy, or migrate files" under
+        Further Reading.
 
         Arguments:
             entity:     A Synapse ID, a Synapse Entity object, or a local file that is stored in Synapse
@@ -1987,11 +1989,6 @@ class Synapse(object):
 
         Returns:
             The Synapse Entity object that has been moved.
-
-        Raises:
-            ValueError: If the new parent uses a different storage location than the
-                entity. For a file or record set, this is where its data is stored.
-                For a folder, it's the storage location the folder uploads to.
 
         Example: Using this function (DEPRECATED)
             Move a Synapse Entity object to a new parent container
@@ -2070,12 +2067,12 @@ class Synapse(object):
 
         # Imported lazily to avoid a circular import with synapseclient.models
         from synapseclient.models.services.storage_location_check import (
-            ensure_move_keeps_storage_location,
+            warn_if_move_storage_location_differs,
         )
 
         entity = self.get(entity, downloadFile=False)
         wrap_async_to_sync(
-            ensure_move_keeps_storage_location(
+            warn_if_move_storage_location_differs(
                 entity_id=entity.id,
                 destination_id=id_of(new_parent),
                 synapse_client=self,

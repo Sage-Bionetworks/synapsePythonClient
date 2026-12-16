@@ -14,7 +14,7 @@ from synapseutils.copy_functions import (
 
 STORAGE_LOCATION_CHECK = (
     "synapseclient.models.services.storage_location_check."
-    "ensure_copy_keeps_storage_location"
+    "warn_if_copy_storage_location_differs"
 )
 
 
@@ -574,20 +574,3 @@ class TestCopyStorageLocationCheck:
             synapse_client=self.syn,
         )
         mocked_copy.assert_called_once()
-
-    def test_mismatch_stops_copy(self):
-        # GIVEN a destination with a different storage location
-        # WHEN I copy into it
-        with (
-            patch(
-                STORAGE_LOCATION_CHECK,
-                new_callable=AsyncMock,
-                side_effect=ValueError("Cannot copy file syn3456 to syn2345"),
-            ),
-            patch("synapseutils.copy_functions._copyRecursive") as mocked_copy,
-        ):
-            # THEN the error is raised and nothing is copied
-            with pytest.raises(ValueError, match="Cannot copy file"):
-                synapseutils.copy(self.syn, "syn3456", destinationId="syn2345")
-
-        mocked_copy.assert_not_called()

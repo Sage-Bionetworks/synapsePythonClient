@@ -28,7 +28,7 @@ from synapseclient.models.services.storable_entity_components import (
     store_entity_components,
 )
 from synapseclient.models.services.storage_location_check import (
-    ensure_same_storage_location,
+    warn_if_storage_location_differs,
 )
 
 if TYPE_CHECKING:
@@ -338,7 +338,7 @@ class Folder(
             }
         )
         if self.has_changed:
-            # A move must not leave the folder in a different storage location than
+            # Warn if a move leaves the folder in a different storage location than
             # its new parent. The move isn't detected when
             # create_or_update is False and the folder wasn't retrieved first.
             previous_parent_id = (
@@ -350,7 +350,7 @@ class Folder(
                 current = await self.get_upload_destination_async(
                     synapse_client=synapse_client
                 )
-                await ensure_same_storage_location(
+                await warn_if_storage_location_differs(
                     entity_type="folder",
                     entity_id=self.id,
                     current_storage_location_id=current.get("storageLocationId"),
@@ -475,6 +475,11 @@ class Folder(
         Copy the folder to another Synapse location. This will recursively copy all
         Tables, Links, Files, and Folders within the folder.
 
+        A copy points to the same stored data as the original, so the data stays in its
+        current storage location. If `parent_id` uses a different storage location, a
+        warning is logged. To change where data is stored, migrate it, or download and
+        re-upload it. See "Move, copy, or migrate files" under Further Reading.
+
         Arguments:
             parent_id: Synapse ID of a folder/project that the copied entity is
                 being copied to
@@ -507,9 +512,6 @@ class Folder(
 
         Raises:
             ValueError: If the folder does not have an ID and parent_id to copy.
-            ValueError: If parent_id uses a different storage location than the
-                folder. A copy points to the same stored data as the original, so it
-                can't change where the data is stored.
         """
         if not self.id or not parent_id:
             raise ValueError("The folder must have an ID and parent_id to copy.")

@@ -39,8 +39,8 @@ from synapseclient.models.services.storable_entity_components import (
     store_entity_components,
 )
 from synapseclient.models.services.storage_location_check import (
-    ensure_same_storage_location,
     get_data_storage_location_id,
+    warn_if_storage_location_differs,
 )
 
 if TYPE_CHECKING:
@@ -1175,7 +1175,7 @@ class RecordSet(
             self.path = client.cache.get(file_handle_id=self.data_file_handle_id)
 
         if self.has_changed:
-            # A move must not leave the record set's data in a different storage
+            # Warn if a move leaves the record set's data in a different storage
             # location than its new parent. The move isn't detected when
             # create_or_update is False and the record set wasn't retrieved first.
             previous_parent_id = (
@@ -1184,7 +1184,7 @@ class RecordSet(
                 else (existing_file.parent_id if existing_file else None)
             )
             if self.id and previous_parent_id and self.parent_id != previous_parent_id:
-                await ensure_same_storage_location(
+                await warn_if_storage_location_differs(
                     entity_type="record set",
                     entity_id=self.id,
                     current_storage_location_id=await get_data_storage_location_id(

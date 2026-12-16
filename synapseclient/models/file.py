@@ -41,8 +41,8 @@ from synapseclient.models.services.storable_entity_components import (
     store_entity_components,
 )
 from synapseclient.models.services.storage_location_check import (
-    ensure_same_storage_location,
     get_data_storage_location_id,
+    warn_if_storage_location_differs,
 )
 
 if TYPE_CHECKING:
@@ -897,7 +897,7 @@ class File(
             self.path = client.cache.get(file_handle_id=self.data_file_handle_id)
 
         if self.has_changed:
-            # A move must not leave the file's data in a different storage location
+            # Warn if a move leaves the file's data in a different storage location
             # than its new parent. The move isn't detected when create_or_update is
             # False and the file wasn't retrieved first.
             previous_parent_id = (
@@ -906,7 +906,7 @@ class File(
                 else (existing_file.parent_id if existing_file else None)
             )
             if self.id and previous_parent_id and self.parent_id != previous_parent_id:
-                await ensure_same_storage_location(
+                await warn_if_storage_location_differs(
                     entity_type="file",
                     entity_id=self.id,
                     current_storage_location_id=await get_data_storage_location_id(
@@ -1238,6 +1238,11 @@ class File(
         Copy the file to another Synapse location. Defaults to the latest version of the
         file, or the version_number specified in the instance.
 
+        A copy points to the same stored data as the original, so the data stays in its
+        current storage location. If `parent_id` uses a different storage location, a
+        warning is logged. To change where data is stored, migrate it, or download and
+        re-upload it. See "Move, copy, or migrate files" under Further Reading.
+
         Arguments:
             parent_id: Synapse ID of a folder/project that the copied entity is being
                 copied to
@@ -1267,9 +1272,6 @@ class File(
 
         Raises:
             ValueError: If the file does not have an ID and parent_id to copy.
-            ValueError: If `parent_id` uses a different storage location than the
-                file's data. A copy points to the same stored data as the original, so
-                it can't change where the data is stored.
         """
         if not self.id or not parent_id:
             raise ValueError("The file must have an ID and parent_id to copy.")
