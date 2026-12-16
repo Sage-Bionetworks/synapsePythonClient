@@ -346,7 +346,9 @@ class Folder(
                 if self._last_persistent_instance
                 else (existing_folder.parent_id if existing_folder else None)
             )
-            if self.id and previous_parent_id and parent_id != previous_parent_id:
+            # Compare self.parent_id, not parent_id: for an update given only an ID,
+            # the merge above fills self.parent_id from the existing folder.
+            if self.id and previous_parent_id and self.parent_id != previous_parent_id:
                 current = await self.get_upload_destination_async(
                     synapse_client=synapse_client
                 )
@@ -354,7 +356,7 @@ class Folder(
                     entity_type="folder",
                     entity_id=self.id,
                     current_storage_location_id=current.get("storageLocationId"),
-                    destination_id=parent_id,
+                    destination_id=self.parent_id,
                     synapse_client=synapse_client,
                 )
 

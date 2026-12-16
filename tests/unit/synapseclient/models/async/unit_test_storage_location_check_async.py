@@ -273,6 +273,49 @@ class TestFolderMoveStorageLocationCheck:
         # AND the folder is still moved
         mocked_store.assert_awaited_once()
 
+    async def test_update_without_get_or_parent_skips_check(self) -> None:
+        # GIVEN a folder that wasn't retrieved first, given only an ID and a new
+        # description
+        folder = Folder(id=SYN_123, description="new description")
+        existing = Folder(
+            id=SYN_123, name=FOLDER_NAME, parent_id=OLD_PARENT_ID, etag=ETAG
+        )
+
+        # WHEN I store it
+        with (
+            patch(
+                "synapseclient.models.folder.get_id",
+                new_callable=AsyncMock,
+                return_value=SYN_123,
+            ),
+            patch.object(
+                Folder, "get_async", new_callable=AsyncMock, return_value=existing
+            ),
+            patch.object(
+                Folder, "get_upload_destination_async", new_callable=AsyncMock
+            ) as mocked_current,
+            patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_destination,
+            patch(
+                "synapseclient.models.folder.store_entity",
+                new_callable=AsyncMock,
+                return_value=self._stored_entity(OLD_PARENT_ID),
+            ) as mocked_store,
+            patch(
+                "synapseclient.models.folder.store_entity_components",
+                new_callable=AsyncMock,
+                return_value=False,
+            ),
+        ):
+            result = await folder.store_async(synapse_client=self.syn)
+
+        # THEN it isn't treated as a move, so neither upload destination is
+        # looked up
+        mocked_current.assert_not_awaited()
+        mocked_destination.assert_not_awaited()
+        # AND the folder is still updated in place
+        mocked_store.assert_awaited_once()
+        assert result.parent_id == OLD_PARENT_ID
+
 
 FILE_HANDLE_ID = "123456"
 DATA_LOOKUP_PATCH = (
