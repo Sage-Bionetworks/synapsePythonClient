@@ -2067,14 +2067,15 @@ class Synapse(object):
 
         # Imported lazily to avoid a circular import with synapseclient.models
         from synapseclient.models.services.storage_location_check import (
-            warn_if_move_storage_location_differs,
+            warn_if_destination_storage_location_differs,
         )
 
         entity = self.get(entity, downloadFile=False)
         wrap_async_to_sync(
-            warn_if_move_storage_location_differs(
+            warn_if_destination_storage_location_differs(
                 entity_id=entity.id,
                 destination_id=id_of(new_parent),
+                operation="move",
                 synapse_client=self,
             )
         )

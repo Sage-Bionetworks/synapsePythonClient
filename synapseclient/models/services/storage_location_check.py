@@ -7,7 +7,7 @@ users that the data stays where it is, and point them to migration if they want 
 change that.
 """
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from synapseclient import Synapse
 from synapseclient.api import get_upload_destination
@@ -105,94 +105,37 @@ async def warn_if_storage_location_differs(
         )
 
 
-async def warn_if_move_storage_location_differs(
+async def warn_if_destination_storage_location_differs(
     *,
     entity_id: str,
     destination_id: str,
-    synapse_client: Synapse | None = None,
-) -> None:
-    """Log a warning if a move would leave an entity in a different storage
-    location than its new parent.
-
-    For a File or RecordSet, compares where its data is stored. For a Folder,
-    compares its own storage location. Other entity types, such as tables and
-    links, aren't checked. A Project can't be moved, so it isn't checked either.
-
-    Arguments:
-        entity_id: The Synapse ID of the entity being moved.
-        destination_id: The Synapse ID of the new parent.
-        synapse_client: If not passed in and caching was not disabled by
-            `Synapse.allow_client_caching(False)` this will use the last created
-            instance from the Synapse class constructor.
-    """
-    # Imported lazily: synapseclient.operations imports synapseclient.models
-    from synapseclient.models import File, Folder, RecordSet
-    from synapseclient.operations import FileOptions, LinkOptions, get_async
-
-    entity = await get_async(
-        entity_id,
-        file_options=FileOptions(download_file=False),
-        # Check the Link itself, not the entity it points to
-        link_options=LinkOptions(follow_link=False),
-        synapse_client=synapse_client,
-    )
-
-    # Not a move: the entity stays where it is
-    if entity.parent_id == destination_id:
-        return
-
-    if isinstance(entity, (File, RecordSet)):
-        entity_type = "file" if isinstance(entity, File) else "record set"
-        current_storage_location_id = await get_data_storage_location_id(
-            entity, synapse_client=synapse_client
-        )
-    elif isinstance(entity, Folder):
-        entity_type = "folder"
-        upload_destination = await entity.get_upload_destination_async(
-            synapse_client=synapse_client
-        )
-        current_storage_location_id = upload_destination.get("storageLocationId")
-    else:
-        return
-
-    await warn_if_storage_location_differs(
-        entity_type=entity_type,
-        entity_id=entity_id,
-        current_storage_location_id=current_storage_location_id,
-        destination_id=destination_id,
-        operation="move",
-        synapse_client=synapse_client,
-    )
-
-
-async def warn_if_copy_storage_location_differs(
-    *,
-    entity_id: str,
-    destination_id: str,
+    operation: Literal["move", "copy"],
     version_number: int | None = None,
     exclude_types: list[str] | None = None,
     synapse_client: Synapse | None = None,
 ) -> None:
-    """Log a warning if a copy would point to data in a different storage location
-    than the destination.
+    """Log a warning if a move or copy would leave an entity's data in a different
+    storage location than the destination.
 
-    For a File, compares where the data of the version being copied is stored. For a
-    Folder or Project, compares its own storage location; the check is skipped when
-    files are excluded from the copy, because then no data is copied. Other entity
-    types, such as tables and links, aren't checked.
+    For a File or RecordSet, compares where its data is stored. For a Folder or
+    Project, compares the storage location it uploads to. Other entity types, such
+    as tables and links, aren't checked. The check is skipped for a move to the
+    entity's current parent, and for a copy of a Folder or Project that excludes
+    files, because then no data is copied.
 
     Arguments:
-        entity_id: The Synapse ID of the entity being copied.
-        destination_id: The Synapse ID of the copy destination.
+        entity_id: The Synapse ID of the entity being moved or copied.
+        destination_id: The Synapse ID of the new parent or copy destination.
+        operation: "move" or "copy".
         version_number: The version of a File being copied. Defaults to the latest.
-        exclude_types: The entity types excluded from the copy, for example
+        exclude_types: The entity types excluded from a copy, for example
             ["file", "table", "link"].
         synapse_client: If not passed in and caching was not disabled by
             `Synapse.allow_client_caching(False)` this will use the last created
             instance from the Synapse class constructor.
     """
     # Imported lazily: synapseclient.operations imports synapseclient.models
-    from synapseclient.models import File, Folder, Project
+    from synapseclient.models import File, Folder, Project, RecordSet
     from synapseclient.operations import FileOptions, LinkOptions, get_async
 
     entity = await get_async(
@@ -204,12 +147,19 @@ async def warn_if_copy_storage_location_differs(
         synapse_client=synapse_client,
     )
 
-    if isinstance(entity, File):
-        entity_type = "file"
+    if not isinstance(entity, (File, RecordSet, Folder, Project)):
+        return
+
+    # Not a move: the entity stays where it is
+    if operation == "move" and entity.parent_id == destination_id:
+        return
+
+    if isinstance(entity, (File, RecordSet)):
+        entity_type = "file" if isinstance(entity, File) else "record set"
         current_storage_location_id = await get_data_storage_location_id(
             entity, synapse_client=synapse_client
         )
-    elif isinstance(entity, (Folder, Project)):
+    else:
         if "file" in (exclude_types or []):
             return
         entity_type = type(entity).__name__.lower()
@@ -217,14 +167,12 @@ async def warn_if_copy_storage_location_differs(
             synapse_client=synapse_client
         )
         current_storage_location_id = upload_destination.get("storageLocationId")
-    else:
-        return
 
     await warn_if_storage_location_differs(
         entity_type=entity_type,
         entity_id=entity_id,
         current_storage_location_id=current_storage_location_id,
         destination_id=destination_id,
-        operation="copy",
+        operation=operation,
         synapse_client=synapse_client,
     )

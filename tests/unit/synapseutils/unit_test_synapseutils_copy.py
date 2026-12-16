@@ -14,7 +14,7 @@ from synapseutils.copy_functions import (
 
 STORAGE_LOCATION_CHECK = (
     "synapseclient.models.services.storage_location_check."
-    "warn_if_copy_storage_location_differs"
+    "warn_if_destination_storage_location_differs"
 )
 
 
@@ -569,6 +569,7 @@ class TestCopyStorageLocationCheck:
         mocked_check.assert_awaited_once_with(
             entity_id="syn3456",
             destination_id="syn2345",
+            operation="copy",
             version_number=2,
             exclude_types=["table"],
             synapse_client=self.syn,

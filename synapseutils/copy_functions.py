@@ -395,13 +395,14 @@ def copy(
     # Imported lazily to avoid a circular import with synapseclient.models
     from synapseclient.core.async_utils import wrap_async_to_sync
     from synapseclient.models.services.storage_location_check import (
-        warn_if_copy_storage_location_differs,
+        warn_if_destination_storage_location_differs,
     )
 
     wrap_async_to_sync(
-        warn_if_copy_storage_location_differs(
+        warn_if_destination_storage_location_differs(
             entity_id=synapseclient.core.utils.id_of(entity),
             destination_id=destinationId,
+            operation="copy",
             version_number=kwargs.get("version", None),
             exclude_types=kwargs.get("excludeTypes", []),
             synapse_client=syn,

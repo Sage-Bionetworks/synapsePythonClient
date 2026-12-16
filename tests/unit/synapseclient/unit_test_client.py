@@ -1438,7 +1438,7 @@ class TestPrivateGetEntityBundle:
 
 MOVE_STORAGE_LOCATION_CHECK = (
     "synapseclient.models.services.storage_location_check."
-    "warn_if_move_storage_location_differs"
+    "warn_if_destination_storage_location_differs"
 )
 
 
@@ -1458,7 +1458,10 @@ def test_move(syn: Synapse) -> None:
         assert moved_entity == syn.move("syn123", "syn789")
         syn_get_patch.assert_called_once_with("syn123", downloadFile=False)
         storage_check_patch.assert_awaited_once_with(
-            entity_id="syn123", destination_id="syn789", synapse_client=syn
+            entity_id="syn123",
+            destination_id="syn789",
+            operation="move",
+            synapse_client=syn,
         )
         syn_store_patch.assert_called_once_with(moved_entity, forceVersion=False)
 
