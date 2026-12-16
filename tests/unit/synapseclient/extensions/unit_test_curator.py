@@ -4364,9 +4364,8 @@ class TestNormalizeScopeIds:
         # THEN folder_id is removed. An empty result means the current code path is
         # used
         assert result == expected
-        # AND a warning names folder_id
-        self.logger.warning.assert_called_once()
-        assert "syn1" in self.logger.warning.call_args.args[0]
+        # AND no warning is logged
+        self.logger.warning.assert_not_called()
 
     def test_normalize_scope_ids_does_not_change_caller_list(self) -> None:
         # GIVEN a list from the caller with a duplicate and the folder_id
