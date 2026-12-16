@@ -6,18 +6,8 @@ and **migrate**. They look alike on the Synapse website, but they do different
 things to the stored data. If you pick the wrong one, your data can stay in a
 storage location you didn't intend, and depend on someone else's project or bucket.
 
-This page walks through three common scenarios and shows which operation fits
-each one.
-
-## What this page covers
-
-This page shows how to:
-
-1. Check where a file's data is stored, and where a destination stores new uploads
-1. Move a file to another folder in the same project
-1. Copy a file to another project that uses the same storage location
-1. Get data into a different storage location by migrating it, or by downloading
-   and re-uploading it
+This guide shows you how to pick the right one for three common scenarios, and how
+to run it.
 
 ## Prerequisites
 
@@ -29,17 +19,12 @@ This page shows how to:
 * For Scenario 3, read the [Storage Location](../tutorials/python/storage_location.md)
   tutorial first.
 
-## How Synapse stores a file
+## What each operation does
 
-A file in Synapse has two parts:
-
-- The **entity** is what you see in Synapse. It has a Synapse ID, a name, a parent
-  folder or project, annotations, and sharing settings.
-- The **file handle** records where the file's data is stored. It points to an
-  object in a **storage location**: the default Synapse storage, or an S3 bucket
-  that you or your organization set up.
-
-Each operation changes a different part:
+A file in Synapse is an **entity**, with a Synapse ID, a parent, and annotations,
+that points to its data in a **storage location**. Each operation changes a different
+part. See [Storage Location Architecture](../explanations/storage_location_architecture.md)
+for how storage locations work.
 
 | Operation              | Entity                                   | Where the data is stored                                   | Copies of the data             |
 |------------------------|------------------------------------------|------------------------------------------------------------|--------------------------------|
@@ -96,7 +81,7 @@ Also:
 
 - A file or folder usually inherits its sharing settings from its parent. So to move
   it, you usually need the **Administrator** level on the folder or project it's in
-  now. See [Access Control](./access_control.md).
+  now. See [Access Control](../explanations/access_control.md).
 - You can't move a file or folder to a place that has fewer access restrictions
   than it has now.
 - A copy skips, with a warning, any file that has access restrictions or that you
@@ -263,7 +248,7 @@ new copy keeps working if the original is deleted.
 ```
 </details>
 
-## References used on this page
+## References used in this guide
 
 - [File][file-reference-sync]
 - [File.copy][synapseclient.models.File.copy]
@@ -276,5 +261,5 @@ new copy keeps working if the original is deleted.
 
 - [Migration](../tutorials/python/migration.md): the full migration process and its options
 - [Storage Location](../tutorials/python/storage_location.md): how to create and use storage locations
-- [Storage Location Architecture](./storage_location_architecture.md): how storage locations work
-- [Access Control](./access_control.md): how sharing settings and permissions work
+- [Storage Location Architecture](../explanations/storage_location_architecture.md): how storage locations work
+- [Access Control](../explanations/access_control.md): how sharing settings and permissions work

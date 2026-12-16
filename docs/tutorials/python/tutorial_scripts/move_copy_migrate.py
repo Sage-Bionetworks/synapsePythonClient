@@ -1,5 +1,5 @@
 """
-Here is where you'll find the code for the "Move, copy, or migrate files" page.
+Here is where you'll find the code for the "Move, copy, or migrate files" guide.
 """
 
 # --8<-- [start:setup]
