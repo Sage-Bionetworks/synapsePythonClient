@@ -198,8 +198,7 @@ synapse add [-h] (--parentid syn123 | --id syn123 | --type TYPE) [--name NAME]
 Moves a file/folder in Synapse.
 
 Moving changes the parent of the file or folder. It doesn't change where its data is
-stored, and it raises an error if the new parent uses a different storage location. See
-[Move, copy, or migrate files][move-copy-migrate].
+stored. See [Move, copy, or migrate files][move-copy-migrate].
 
 ```bash
 synapse mv [-h] --id syn123 --parentid syn123
@@ -216,8 +215,7 @@ synapse mv [-h] --id syn123 --parentid syn123
 Copies specific versions of synapse content such as files, folders and projects by recursively copying all sub-content.
 
 A copy is a new entity that points to the same stored data as the original. It doesn't
-copy the data into the destination's storage location, and it raises an error if the
-destination uses a different storage location. See
+copy the data into the destination's storage location. See
 [Move, copy, or migrate files][move-copy-migrate].
 
 ```bash

@@ -348,9 +348,8 @@ def copy(
     - A Mapping of the old entities to the new entities will be created and all the wikis of each entity
       will also be copied over and links to synapse Ids will be updated.
     - A copied file is a new entity that points to the same stored data as the original.
-      The data isn't copied into the destination's storage location, and copying into a
-      destination that uses a different storage location raises an error. To change where
-      data is stored, migrate it instead. See
+      The data isn't copied into the destination's storage location. To change where data
+      is stored, migrate it instead. See
       [Move, copy, or migrate files][move-copy-migrate].
 
     Arguments:

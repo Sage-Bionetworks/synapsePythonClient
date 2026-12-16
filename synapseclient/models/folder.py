@@ -450,9 +450,8 @@ class Folder(
         Tables, Links, Files, and Folders within the folder.
 
         A copy is a new entity that points to the same stored data as the original.
-        The data isn't copied into the destination's storage location, and copying
-        into a destination that uses a different storage location raises an error.
-        See [Move, copy, or migrate files][move-copy-migrate].
+        The data isn't copied into the destination's storage location. See
+        [Move, copy, or migrate files][move-copy-migrate].
 
         Arguments:
             parent_id: Synapse ID of a folder/project that the copied entity is

@@ -97,8 +97,8 @@ migrate_result = experiment_1_folder.migrate_indexed_files(
 if migrate_result is not None:
     print(f"Migrated counts by status: {migrate_result.counts_by_status}")
 
-    # Step 3: the data is now in the destination storage location, so the
-    # folder can move into the destination project
+    # Step 3: the folder and its data now use the destination storage location,
+    # so moving it into the destination project doesn't log a warning
     experiment_1_folder.parent_id = DESTINATION_PROJECT_ID
     experiment_1_folder = experiment_1_folder.store()
     print(f"Moved {experiment_1_folder.id} to {experiment_1_folder.parent_id}")

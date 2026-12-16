@@ -55,9 +55,13 @@ Each operation changes a different part:
     location: if the data is removed from it, for example by the owner of an S3
     bucket, the copy stops working too.
 
-    So the client raises an error if you move or copy a file, record set, or folder
-    into a place that uses a different storage location. To change where data is
-    stored, [migrate it](#3a-keep-one-copy-migrate), or
+    So the client logs a warning when you move or copy a file, record set, or folder
+    into a place that uses a different storage location. The move or copy still
+    goes through, and the data stays where it was. The client checks only the item
+    you move or copy, not the files and subfolders inside a folder, so a folder
+    whose contents use another storage location doesn't trigger the warning.
+
+    To change where data is stored, [migrate it](#3a-keep-one-copy-migrate), or
     [download and re-upload it](#3b-keep-two-copies-download-and-re-upload).
 
 ## Choose an approach
@@ -189,12 +193,15 @@ In this scenario your project uses the default Synapse storage, and the destinat
 project uses a different storage location, such as an S3 bucket that a program or
 organization owns.
 
-- **Move doesn't work.** The data would stay in your project's storage location. The
-  client raises an error.
-- **Copy doesn't work.** The destination would only point to the data in your
-  project's storage location. The client raises an error.
+- **A move leaves the data behind.** The file appears in the destination project, but
+  its data stays in your project's storage location. The client logs a warning.
+- **So does a copy.** The new entity in the destination only points to the data in
+  your project's storage location. The client logs a warning.
 
-Use one of these instead.
+A move or copy is fine if you only want the file to appear in the destination
+project, and you accept that its data stays in, and depends on, your project's
+storage. To get the data into the destination's storage location, use one of these
+instead.
 
 ### 3a. Keep one copy: migrate
 
@@ -214,8 +221,8 @@ Migration doesn't change where the entities are, so it takes three steps:
 1. Migrate the data. By default, migration adds a new version in the destination
    storage location and leaves older versions where they are. To keep only one copy
    of the data, use `file_version_strategy="all"` to migrate every version.
-1. Move the folder into the destination project. Its data is now in the same storage
-   location as the destination, so the move is allowed.
+1. Move the folder into the destination project. The folder and its data now use the
+   destination's storage location, so the move doesn't log a warning.
 
 ```python
 --8<-- "docs/tutorials/python/tutorial_scripts/move_copy_migrate.py:migrate"
