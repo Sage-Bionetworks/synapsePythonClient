@@ -100,8 +100,8 @@ async def warn_if_storage_location_differs(
             "data is stored, so the data stays in storage location "
             f"{current_storage_location_id}. To store it in storage location "
             f"{destination_storage_location_id}, migrate it, or download and "
-            "re-upload it. See 'Move, copy, or migrate files' under Further Reading "
-            "in the Python client docs."
+            "re-upload it. See 'Move, copy, or migrate files' in the Python client "
+            "docs."
         )
 
 

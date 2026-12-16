@@ -1980,8 +1980,8 @@ class Synapse(object):
         storage location than the entity, a warning is logged. For a file or record
         set, this compares where its data is stored; for a folder, the storage
         location the folder uploads to. To change where data is stored, migrate it,
-        or download and re-upload it. See "Move, copy, or migrate files" under
-        Further Reading.
+        or download and re-upload it. See "Move, copy, or migrate files" in the
+        Python client docs.
 
         Arguments:
             entity:     A Synapse ID, a Synapse Entity object, or a local file that is stored in Synapse
