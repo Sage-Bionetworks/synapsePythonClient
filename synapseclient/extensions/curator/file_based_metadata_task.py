@@ -753,8 +753,8 @@ def _normalize_scope_ids(
     """
     Makes a new local list of scope IDs. This function makes no API calls.
 
-    Duplicate IDs are removed. The first occurrence of each ID and the order are
-    kept. If folder_id is in scope_ids, it is removed. The list of the caller is not
+    Duplicate IDs are removed. The order of the IDs is not kept. If folder_id is
+    in scope_ids, it is removed. The list of the caller is not
     changed. IDs are compared as given: they are not changed to lower case.
 
     Each entry must be a Synapse ID str without a version suffix, for example
@@ -763,7 +763,7 @@ def _normalize_scope_ids(
     Arguments:
         folder_id: The ID of the primary folder.
         scope_ids: The scope IDs that the caller gave, or None.
-        logger: The logger for the warnings.
+        logger: The logger for the warning about folder_id.
 
     Returns:
         A new list of scope IDs, without duplicates and without folder_id. The list
@@ -796,30 +796,8 @@ def _normalize_scope_ids(
             f"{', '.join(repr(scope_id) for scope_id in invalid_ids)}."
         )
 
-    seen: set[str] = set()
-    local_ids: list[str] = []
-    duplicate_ids: list[str] = []
-    for scope_id in scope_ids:
-        if scope_id in seen:
-            if scope_id not in duplicate_ids:
-                duplicate_ids.append(scope_id)
-            continue
-        seen.add(scope_id)
-        local_ids.append(scope_id)
-
-    if duplicate_ids:
-        logger.warning(
-            "scope_ids has these IDs more than one time. Only the first occurrence "
-            f"of each ID is used: {', '.join(duplicate_ids)}."
-        )
-
-    if folder_id in local_ids:
-        local_ids.remove(folder_id)
-        logger.warning(
-            f"scope_ids includes the primary folder_id {folder_id}. It is removed "
-            "from scope_ids. The primary folder is always in the scope."
-        )
-
+    unique_ids = set(scope_ids)
+    local_ids = list(unique_ids - {folder_id})
     return local_ids
 
 

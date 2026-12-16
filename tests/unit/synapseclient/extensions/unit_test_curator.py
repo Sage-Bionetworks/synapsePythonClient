@@ -4336,8 +4336,8 @@ class TestNormalizeScopeIds:
         # GIVEN scope_ids is None, or a list or a tuple without duplicates
         # WHEN I normalize it
         result = _normalize_scope_ids("syn1", scope_ids, self.logger)
-        # THEN the result is a new list with the same IDs in the same order
-        assert result == expected
+        # THEN the result is a new list with the same IDs
+        assert sorted(result) == expected
         assert isinstance(result, list)
         # AND no warning is logged
         self.logger.warning.assert_not_called()
@@ -4347,12 +4347,10 @@ class TestNormalizeScopeIds:
         scope_ids = ["syn3", "syn2", "syn3", "syn4", "syn2", "syn3"]
         # WHEN I normalize it
         result = _normalize_scope_ids("syn1", scope_ids, self.logger)
-        # THEN the first occurrence of each ID is kept, in order
-        assert result == ["syn3", "syn2", "syn4"]
-        # AND one warning names each duplicate ID
-        self.logger.warning.assert_called_once()
-        message = self.logger.warning.call_args.args[0]
-        assert "syn3, syn2" in message
+        # THEN each ID is kept one time
+        assert sorted(result) == ["syn2", "syn3", "syn4"]
+        # AND no warning is logged
+        self.logger.warning.assert_not_called()
 
     @pytest.mark.parametrize(
         "scope_ids, expected",
@@ -5507,8 +5505,9 @@ class TestCreateFileBasedMetadataTaskScope:
             "store_task",
             "wiki",
         ]
-        # AND each step gets the local list of scope IDs
-        local_ids = ["syn20", "syn30"]
+        # AND each step gets the same local list of scope IDs
+        local_ids = self.manager.validate.call_args.kwargs["scope_ids"]
+        assert sorted(local_ids) == ["syn20", "syn30"]
         assert self.manager.validate.call_args.kwargs == dict(
             folder_id="syn10",
             scope_ids=local_ids,
