@@ -12,6 +12,7 @@ from synapseclient.core.constants.concrete_types import (
 )
 from synapseclient.core.exceptions import SynapseAuthorizationError
 from synapseclient.models import File, FileHandle, Folder, Link, Project, RecordSet
+from synapseclient.models.mixins import UploadDestinationMixin
 from synapseclient.models.services.storage_location_check import (
     get_data_storage_location_id,
     warn_if_destination_storage_location_differs,
@@ -657,15 +658,32 @@ class TestWarnIfDestinationStorageLocationDiffers:
             synapse_client=self.syn,
         )
 
-    async def test_move_to_current_parent_skips_check(self) -> None:
-        # GIVEN a folder that is already in the destination
-        folder = Folder(id=SYN_123, parent_id=NEW_PARENT_ID)
+    @pytest.mark.parametrize(
+        "entity",
+        [
+            File(
+                id=SYN_123, parent_id=NEW_PARENT_ID, data_file_handle_id=FILE_HANDLE_ID
+            ),
+            RecordSet(
+                id=SYN_123, parent_id=NEW_PARENT_ID, data_file_handle_id=FILE_HANDLE_ID
+            ),
+            Folder(id=SYN_123, parent_id=NEW_PARENT_ID),
+        ],
+        ids=["file", "record_set", "folder"],
+    )
+    async def test_move_to_current_parent_skips_check(self, entity) -> None:
+        # GIVEN an entity that is already in the destination. A file or record set
+        # whose file handle isn't loaded would otherwise look up its data's storage
+        # location.
         with (
-            patch(FACTORY_GET_PATCH, new_callable=AsyncMock, return_value=folder),
+            patch(FACTORY_GET_PATCH, new_callable=AsyncMock, return_value=entity),
+            patch(DATA_LOOKUP_PATCH, new_callable=AsyncMock) as mocked_data_lookup,
             patch.object(
-                Folder, "get_upload_destination_async", new_callable=AsyncMock
-            ) as mocked_current,
-            patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_destination,
+                UploadDestinationMixin,
+                "get_upload_destination_async",
+                new_callable=AsyncMock,
+            ) as mocked_upload_destination,
+            patch(WARN_PATCH, new_callable=AsyncMock) as mocked_warn,
         ):
             # WHEN I check a "move" to its current parent
             await warn_if_destination_storage_location_differs(
@@ -675,9 +693,10 @@ class TestWarnIfDestinationStorageLocationDiffers:
                 synapse_client=self.syn,
             )
 
-        # THEN no storage location is looked up
-        mocked_current.assert_not_awaited()
-        mocked_destination.assert_not_awaited()
+        # THEN no storage location is looked up, and nothing is compared
+        mocked_data_lookup.assert_not_awaited()
+        mocked_upload_destination.assert_not_awaited()
+        mocked_warn.assert_not_awaited()
 
     @pytest.mark.parametrize("container_class", [Folder, Project])
     async def test_copy_without_files_skips_check(self, container_class) -> None:
