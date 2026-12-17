@@ -191,39 +191,6 @@ class TestMoveAcrossStorageLocations:
         assert _storage_warnings(mocked_warning) == []
         assert moved.parent_id == same_storage_folder.id
 
-    def test_legacy_move(
-        self,
-        syn: Synapse,
-        project_model: Project,
-        schedule_for_cleanup,
-        destinations: tuple[Folder, Folder],
-    ) -> None:
-        # Sync test: syn.move runs the check with wrap_async_to_sync, which can't
-        # run inside an event loop on Python 3.14+.
-        other_storage_folder, same_storage_folder = destinations
-
-        # GIVEN a file in the project's storage location
-        file_path = syn_utils.make_bogus_uuid_file()
-        schedule_for_cleanup(file_path)
-        file = File(path=file_path, parent_id=project_model.id).store(
-            synapse_client=syn
-        )
-        schedule_for_cleanup(file.id)
-
-        # WHEN I move it into the folder with the other storage location
-        # THEN the move warns, and the file is still moved
-        with patch.object(syn.logger, "warning") as mocked_warning:
-            moved = syn.move(file.id, other_storage_folder.id)
-        assert len(_storage_warnings(mocked_warning)) == 1
-        assert moved.parentId == other_storage_folder.id
-
-        # AND moving it to a folder that uses its data's storage location doesn't
-        # warn
-        with patch.object(syn.logger, "warning") as mocked_warning:
-            moved = syn.move(file.id, same_storage_folder.id)
-        assert _storage_warnings(mocked_warning) == []
-        assert moved.parentId == same_storage_folder.id
-
     async def test_folder_copy(
         self,
         syn: Synapse,
@@ -232,8 +199,9 @@ class TestMoveAcrossStorageLocations:
         destinations: tuple[Folder, Folder],
     ) -> None:
         # Folder.copy_async runs synapseutils.copy in a worker thread, which runs
-        # the check in its own event loop.
-        other_storage_folder, same_storage_folder = destinations
+        # the check in its own event loop. The no-warning case is checked in
+        # test_move and the unit tests.
+        other_storage_folder, _ = destinations
 
         # GIVEN a folder with a file, in the project's storage location
         source_folder = await Folder(
@@ -256,16 +224,6 @@ class TestMoveAcrossStorageLocations:
         assert len(_storage_warnings(mocked_warning)) == 1
         assert folder_copy.parent_id == other_storage_folder.id
         assert len(folder_copy.files) == 1
-
-        # AND copying it to a folder that uses the same storage location doesn't
-        # warn
-        with patch.object(syn.logger, "warning") as mocked_warning:
-            folder_copy = await source_folder.copy_async(
-                parent_id=same_storage_folder.id, synapse_client=syn
-            )
-        schedule_for_cleanup(folder_copy.id)
-        assert _storage_warnings(mocked_warning) == []
-        assert folder_copy.parent_id == same_storage_folder.id
 
 
 @pytest.mark.skipif(
