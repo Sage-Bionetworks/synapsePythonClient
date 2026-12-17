@@ -97,8 +97,9 @@ async def warn_if_storage_location_differs(
     destination_storage_location_id = destination.get("storageLocationId")
 
     if str(current_storage_location_id) != str(destination_storage_location_id):
+        client = Synapse.get_client(synapse_client=synapse_client)
         gerund = "Moving" if operation == "move" else "Copying"
-        Synapse.get_client(synapse_client=synapse_client).logger.warning(
+        client.logger.warning(
             f"{gerund} {entity_type} {entity_id} to {destination_id}: the "
             f"{entity_type} uses storage location {current_storage_location_id}, but "
             f"{destination_id} uses storage location "
