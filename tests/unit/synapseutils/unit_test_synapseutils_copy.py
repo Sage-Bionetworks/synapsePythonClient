@@ -594,3 +594,23 @@ class TestCopyStorageLocationCheck:
         )
         # AND the copy still gets the entity as given
         assert mocked_copy.call_args.args[1] is entity
+
+    def test_local_file_path_skips_check(self):
+        # GIVEN a local file path. syn.get resolves it to a stored file by MD5.
+        path = "/data/file.csv"
+
+        # WHEN I copy it
+        with (
+            patch(STORAGE_LOCATION_CHECK, new_callable=AsyncMock) as mocked_check,
+            patch(
+                "synapseutils.copy_functions._copyRecursive", return_value={}
+            ) as mocked_copy,
+        ):
+            synapseutils.copy(
+                self.syn, path, destinationId="syn2345", skipCopyWikiPage=True
+            )
+
+        # THEN the check is skipped
+        mocked_check.assert_not_awaited()
+        # AND the copy still gets the path
+        assert mocked_copy.call_args.args[1] == path
