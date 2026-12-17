@@ -553,11 +553,6 @@ class TestFileAndRecordSetMoveStorageLocationCheck:
 
 
 FACTORY_GET_PATCH = "synapseclient.operations.get_async"
-
-
-OPERATIONS = pytest.mark.parametrize(
-    "operation, gerund", [("move", "Moving"), ("copy", "Copying")]
-)
 SAME_OR_DIFFERENT_LOCATION = pytest.mark.parametrize(
     "destination_id, should_warn",
     [(1, False), (12345, True)],
@@ -566,13 +561,17 @@ SAME_OR_DIFFERENT_LOCATION = pytest.mark.parametrize(
 
 
 class TestWarnIfDestinationStorageLocationDiffers:
-    """Tests for warn_if_destination_storage_location_differs."""
+    """Tests for warn_if_destination_storage_location_differs.
+
+    Most tests check a copy: move vs copy only changes the warning's wording, which
+    TestWarnIfStorageLocationDiffers covers. The one move-only behavior has its own
+    test, test_move_to_current_parent_skips_check.
+    """
 
     @pytest.fixture(autouse=True, scope="function")
     def init_syn(self, syn: Synapse) -> None:
         self.syn = syn
 
-    @OPERATIONS
     @pytest.mark.parametrize(
         "entity_class, entity_type",
         [(File, "file"), (RecordSet, "record set")],
@@ -580,8 +579,6 @@ class TestWarnIfDestinationStorageLocationDiffers:
     @SAME_OR_DIFFERENT_LOCATION
     async def test_file_and_record_set(
         self,
-        operation,
-        gerund,
         entity_class,
         entity_type,
         destination_id,
@@ -605,11 +602,11 @@ class TestWarnIfDestinationStorageLocationDiffers:
                 return_value=_destination(destination_id),
             ),
         ):
-            # WHEN I check a move or copy of version 2 of it
+            # WHEN I check a copy of version 2 of it
             await warn_if_destination_storage_location_differs(
                 entity_id=SYN_123,
                 destination_id=NEW_PARENT_ID,
-                operation=operation,
+                operation="copy",
                 version_number=2,
                 synapse_client=self.syn,
             )
@@ -618,7 +615,7 @@ class TestWarnIfDestinationStorageLocationDiffers:
         warnings = _storage_warnings(mocked_logger)
         assert len(warnings) == (1 if should_warn else 0)
         if should_warn:
-            assert f"{gerund} {entity_type} {SYN_123}" in warnings[0]
+            assert f"Copying {entity_type} {SYN_123}" in warnings[0]
 
         # AND that version is retrieved without downloading it or following links
         _, kwargs = mocked_get.call_args
@@ -627,13 +624,10 @@ class TestWarnIfDestinationStorageLocationDiffers:
         assert kwargs["file_options"].download_file is False
         assert kwargs["link_options"].follow_link is False
 
-    @OPERATIONS
     @pytest.mark.parametrize("container_class", [Folder, Project])
     @SAME_OR_DIFFERENT_LOCATION
     async def test_container(
         self,
-        operation,
-        gerund,
         container_class,
         destination_id,
         should_warn,
@@ -655,11 +649,11 @@ class TestWarnIfDestinationStorageLocationDiffers:
                 return_value=_destination(destination_id),
             ),
         ):
-            # WHEN I check a move or copy of it
+            # WHEN I check a copy of it
             await warn_if_destination_storage_location_differs(
                 entity_id=SYN_123,
                 destination_id=NEW_PARENT_ID,
-                operation=operation,
+                operation="copy",
                 synapse_client=self.syn,
             )
 
@@ -668,7 +662,7 @@ class TestWarnIfDestinationStorageLocationDiffers:
         assert len(warnings) == (1 if should_warn else 0)
         if should_warn:
             entity_type = container_class.__name__.lower()
-            assert f"{gerund} {entity_type} {SYN_123}" in warnings[0]
+            assert f"Copying {entity_type} {SYN_123}" in warnings[0]
 
     async def test_move_to_current_parent_skips_check(self) -> None:
         # GIVEN a folder that is already in the destination
@@ -719,8 +713,7 @@ class TestWarnIfDestinationStorageLocationDiffers:
         mocked_current.assert_not_awaited()
         mocked_destination.assert_not_awaited()
 
-    @OPERATIONS
-    async def test_other_entity_types_skip_check(self, operation, gerund) -> None:
+    async def test_other_entity_types_skip_check(self) -> None:
         # GIVEN a link
         with (
             patch(
@@ -730,19 +723,18 @@ class TestWarnIfDestinationStorageLocationDiffers:
             ),
             patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_destination,
         ):
-            # WHEN I check a move or copy of it
+            # WHEN I check a copy of it
             await warn_if_destination_storage_location_differs(
                 entity_id=SYN_123,
                 destination_id=NEW_PARENT_ID,
-                operation=operation,
+                operation="copy",
                 synapse_client=self.syn,
             )
 
         # THEN the destination isn't looked up
         mocked_destination.assert_not_awaited()
 
-    @OPERATIONS
-    async def test_dict_bundle_skips_check(self, operation, gerund) -> None:
+    async def test_dict_bundle_skips_check(self) -> None:
         # GIVEN an entity type the factory returns as a raw dict bundle, as it does
         # for a RecordSet
         bundle = {
@@ -757,11 +749,11 @@ class TestWarnIfDestinationStorageLocationDiffers:
             patch(FACTORY_GET_PATCH, new_callable=AsyncMock, return_value=bundle),
             patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_destination,
         ):
-            # WHEN I check a move or copy of it
+            # WHEN I check a copy of it
             await warn_if_destination_storage_location_differs(
                 entity_id=SYN_123,
                 destination_id=NEW_PARENT_ID,
-                operation=operation,
+                operation="copy",
                 synapse_client=self.syn,
             )
 
