@@ -195,7 +195,7 @@ synapse add [-h] (--parentid syn123 | --id syn123 | --type TYPE) [--name NAME]
 
 ### `mv`
 
-Moves a file, record set, or folder in Synapse.
+Moves an entity (for example, a file or folder) in Synapse.
 
 Moving changes only the parent: the data stays in its current storage location. If the new parent uses a different storage location, a warning is shown. To change where data is stored, migrate it, or download and re-upload it. See "Move, copy, or migrate files" in the Python client docs.
 

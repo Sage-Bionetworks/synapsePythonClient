@@ -1242,9 +1242,10 @@ def build_parser():
 
     parser_mv = subparsers.add_parser(
         "mv",
-        help="Moves a file, record set, or folder in Synapse",
+        help="Moves an entity (for example, a file or folder) in Synapse",
         description=(
-            "Moves a file, record set, or folder in Synapse. Moving changes only "
+            "Moves an entity (for example, a file or folder) in Synapse. Moving "
+            "changes only "
             "the parent: the data stays in its current storage location. If the new "
             "parent uses a different storage location, a warning is shown. To change "
             "where data is stored, migrate it, or download and re-upload it. See "
