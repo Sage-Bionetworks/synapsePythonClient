@@ -575,3 +575,41 @@ class TestCopyStorageLocationCheck:
             synapse_client=self.syn,
         )
         mocked_copy.assert_called_once()
+
+    @pytest.mark.parametrize(
+        "version, expected_version",
+        [(None, None), (1, 1)],
+        ids=["no_version_argument", "version_argument"],
+    )
+    def test_version_suffix_is_dropped(self, version, expected_version):
+        # GIVEN an ID with a version suffix (2) that differs from the `version`
+        # argument (None or 1). copy() ignores the suffix: only the `version`
+        # argument picks the version that's copied. The two differ on purpose, so
+        # the test fails if the check reads the version from the suffix.
+
+        # WHEN I copy it
+        with (
+            patch(STORAGE_LOCATION_CHECK, new_callable=AsyncMock) as mocked_check,
+            patch(
+                "synapseutils.copy_functions._copyRecursive", return_value={}
+            ) as mocked_copy,
+        ):
+            synapseutils.copy(
+                self.syn,
+                "syn3456.2",
+                destinationId="syn2345",
+                skipCopyWikiPage=True,
+                version=version,
+            )
+
+        # THEN the check gets the bare ID and the `version` argument, never 2
+        mocked_check.assert_awaited_once_with(
+            entity_id="syn3456",
+            destination_id="syn2345",
+            operation="copy",
+            version_number=expected_version,
+            exclude_types=[],
+            synapse_client=self.syn,
+        )
+        # AND the copy still gets the ID as given
+        assert mocked_copy.call_args.args[1] == "syn3456.2"

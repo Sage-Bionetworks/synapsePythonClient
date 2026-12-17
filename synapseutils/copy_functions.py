@@ -398,9 +398,11 @@ def copy(
         warn_if_destination_storage_location_differs,
     )
 
+    # Drop a version suffix such as "syn123.2": the check needs a bare ID, and only
+    # the `version` argument picks the version that's copied.
     wrap_async_to_sync(
         warn_if_destination_storage_location_differs(
-            entity_id=synapseclient.core.utils.id_of(entity),
+            entity_id=synapseclient.core.utils.get_synid_and_version(entity)[0],
             destination_id=destinationId,
             operation="copy",
             version_number=kwargs.get("version", None),
