@@ -20,8 +20,8 @@ STORAGE_LOCATION_CHECK = (
 
 @pytest.fixture
 def skip_storage_location_check():
-    """Skip the storage location check that copy() runs before copying, for tests
-    about other copy behavior."""
+    """Skip the storage location check that copy() runs for the entity it copies,
+    for tests about other copy behavior."""
     with patch(STORAGE_LOCATION_CHECK, new_callable=AsyncMock) as mocked_check:
         yield mocked_check
 
@@ -538,79 +538,187 @@ class TestCopy:
 
 
 class TestCopyStorageLocationCheck:
-    """copy() checks storage locations before it copies anything."""
+    """copy() checks storage locations once, for the entity it copies, after the
+    entity passes the copy's own checks."""
+
+    PERMISSIONS = {"canDownload": True}
+    NO_ACCESS_REQUIREMENTS = {"results": []}
 
     @pytest.fixture(autouse=True, scope="function")
     def init_syn(self, syn):
         self.syn = syn
 
+    @pytest.fixture(scope="function", autouse=True)
+    def setup_method(self):
+        self.project_entity = synapseclient.Project(name="Project", id="syn1234")
+        self.second_project = synapseclient.Project(name="Project 2", id="syn2345")
+        self.file_ent = synapseclient.File(
+            name="File", parent=self.project_entity.id, id="syn3456"
+        )
+
     @pytest.mark.parametrize(
         "entity, copy_kwargs, expected_version, expected_exclude_types",
         [
-            (
-                synapseclient.File(id="syn3456", name="File", parent="syn1234"),
-                {"version": 2, "excludeTypes": ["table"]},
-                2,
-                ["table"],
-            ),
+            ("entity", {"version": 2, "excludeTypes": ["table"]}, 2, ["table"]),
             # An ID with a version suffix (2) that differs from the `version`
             # argument (None or 1). copy() ignores the suffix: only the `version`
             # argument picks the version that's copied. The two differ on purpose,
             # so the test fails if the check reads the version from the suffix.
             ("syn3456.2", {}, None, []),
             ("syn3456.2", {"version": 1}, 1, []),
+            # A local file path, which syn.get resolves to a stored file by MD5
+            ("/data/file.csv", {}, None, []),
         ],
-        ids=["entity", "id_with_version_suffix", "id_with_version_suffix_and_arg"],
+        ids=[
+            "entity",
+            "id_with_version_suffix",
+            "id_with_version_suffix_and_arg",
+            "local_file_path",
+        ],
     )
     def test_check_runs_with_copy_arguments(
         self, entity, copy_kwargs, expected_version, expected_exclude_types
     ):
-        # GIVEN an entity, or an ID, to copy with some copy arguments
+        # GIVEN an entity, an ID or a path to copy with some copy arguments
+        if entity == "entity":
+            entity = self.file_ent
 
         # WHEN I copy it
         with (
             patch(STORAGE_LOCATION_CHECK, new_callable=AsyncMock) as mocked_check,
+            patch.object(self.syn, "get", return_value=self.file_ent) as mocked_get,
+            patch.object(
+                self.syn,
+                "restGET",
+                side_effect=[self.PERMISSIONS, self.NO_ACCESS_REQUIREMENTS],
+            ),
             patch(
-                "synapseutils.copy_functions._copyRecursive", return_value={}
-            ) as mocked_copy,
+                "synapseutils.copy_functions._copyFile", return_value="syn9999"
+            ) as mocked_copy_file,
         ):
             synapseutils.copy(
                 self.syn,
                 entity,
-                destinationId="syn2345",
+                destinationId=self.second_project.id,
                 skipCopyWikiPage=True,
                 **copy_kwargs,
             )
 
-        # THEN the check gets the bare ID, the `version` argument and the excluded
-        # types
+        # THEN the check gets the ID that syn.get resolved, the `version` argument
+        # and the excluded types
         mocked_check.assert_awaited_once_with(
-            entity_id="syn3456",
-            destination_id="syn2345",
+            entity_id=self.file_ent.id,
+            destination_id=self.second_project.id,
             operation="copy",
             version_number=expected_version,
             exclude_types=expected_exclude_types,
             synapse_client=self.syn,
         )
-        # AND the copy still gets the entity as given
-        assert mocked_copy.call_args.args[1] is entity
+        # AND syn.get resolves the entity as given
+        mocked_get.assert_called_once_with(entity, downloadFile=False)
+        # AND the file is copied
+        mocked_copy_file.assert_called_once()
 
-    def test_local_file_path_skips_check(self):
-        # GIVEN a local file path. syn.get resolves it to a stored file by MD5.
-        path = "/data/file.csv"
+    def test_check_runs_once_for_project_with_children(self):
+        # GIVEN a project with a file in it
+        def get(entity, **kwargs):
+            if entity == self.second_project.id:
+                return self.second_project
+            if entity == self.file_ent.id:
+                return self.file_ent
+            return self.project_entity
+
+        # WHEN I copy the project
+        with (
+            patch(STORAGE_LOCATION_CHECK, new_callable=AsyncMock) as mocked_check,
+            patch.object(self.syn, "get", side_effect=get),
+            patch.object(
+                self.syn,
+                "restGET",
+                side_effect=[self.PERMISSIONS, self.NO_ACCESS_REQUIREMENTS] * 2,
+            ),
+            patch.object(
+                self.syn, "getChildren", return_value=[{"id": self.file_ent.id}]
+            ),
+            patch.object(self.syn, "store"),
+            patch(
+                "synapseutils.copy_functions._copyFile", return_value="syn9999"
+            ) as mocked_copy_file,
+        ):
+            synapseutils.copy(
+                self.syn,
+                self.project_entity,
+                destinationId=self.second_project.id,
+                skipCopyWikiPage=True,
+            )
+
+        # THEN the file in the project is copied
+        mocked_copy_file.assert_called_once()
+        # AND only the project is checked, not the file in it
+        mocked_check.assert_awaited_once_with(
+            entity_id=self.project_entity.id,
+            destination_id=self.second_project.id,
+            operation="copy",
+            version_number=None,
+            exclude_types=[],
+            synapse_client=self.syn,
+        )
+
+    @pytest.mark.parametrize(
+        "permissions, access_requirements",
+        [
+            ({"canDownload": False}, {"results": []}),
+            ({"canDownload": True}, {"results": ["requirement"]}),
+        ],
+        ids=["no_download_permission", "access_restrictions"],
+    )
+    def test_skipped_copy_skips_check(self, permissions, access_requirements):
+        # GIVEN a file that copy() skips: the user can't download it, or it has
+        # access restrictions
 
         # WHEN I copy it
         with (
             patch(STORAGE_LOCATION_CHECK, new_callable=AsyncMock) as mocked_check,
-            patch(
-                "synapseutils.copy_functions._copyRecursive", return_value={}
-            ) as mocked_copy,
+            patch.object(self.syn, "get", return_value=self.file_ent),
+            patch.object(
+                self.syn, "restGET", side_effect=[permissions, access_requirements]
+            ),
         ):
-            synapseutils.copy(
-                self.syn, path, destinationId="syn2345", skipCopyWikiPage=True
+            copied = synapseutils.copy(
+                self.syn,
+                self.file_ent,
+                destinationId=self.second_project.id,
+                skipCopyWikiPage=True,
             )
 
-        # THEN the check is skipped
+        # THEN nothing is copied and there is no check
+        assert copied == {}
         mocked_check.assert_not_awaited()
-        # AND the copy still gets the path
-        assert mocked_copy.call_args.args[1] == path
+
+    @pytest.mark.parametrize(
+        "destination_id, copy_kwargs",
+        [
+            ("syn3456", {}),
+            ("syn2345", {"excludeTypes": ["folder"]}),
+        ],
+        ids=["destination_is_entity", "invalid_exclude_types"],
+    )
+    def test_invalid_copy_skips_check(self, destination_id, copy_kwargs):
+        # GIVEN a copy that copy() rejects
+
+        # WHEN I copy the file
+        with (
+            patch(STORAGE_LOCATION_CHECK, new_callable=AsyncMock) as mocked_check,
+            patch.object(self.syn, "get", return_value=self.file_ent),
+            pytest.raises(ValueError),
+        ):
+            synapseutils.copy(
+                self.syn,
+                self.file_ent,
+                destinationId=destination_id,
+                skipCopyWikiPage=True,
+                **copy_kwargs,
+            )
+
+        # THEN there is no check
+        mocked_check.assert_not_awaited()

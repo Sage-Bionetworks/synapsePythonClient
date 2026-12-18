@@ -390,33 +390,6 @@ def copy(
     entitySubPageId = kwargs.get("entitySubPageId", None)
     destinationSubPageId = kwargs.get("destinationSubPageId", None)
 
-    # A copy points to the same stored data as the original, so warn if the
-    # destination uses a different storage location.
-    # Imported lazily to avoid a circular import with synapseclient.models
-    from synapseclient.core.async_utils import wrap_async_to_sync
-    from synapseclient.models.services.storage_location_check import (
-        warn_if_destination_storage_location_differs,
-    )
-
-    # Check only a Synapse ID or an entity object. Skip any other string, such as
-    # a local file path: the check would fail on it, but syn.get in
-    # _copyRecursive can resolve it.
-    if not isinstance(entity, str) or synapseclient.core.utils.is_synapse_id_str(
-        entity
-    ):
-        # Drop a version suffix such as "syn123.2": the check needs a bare ID,
-        # and only the `version` argument picks the version that's copied.
-        wrap_async_to_sync(
-            warn_if_destination_storage_location_differs(
-                entity_id=synapseclient.core.utils.get_synid_and_version(entity)[0],
-                destination_id=destinationId,
-                operation="copy",
-                version_number=kwargs.get("version", None),
-                exclude_types=kwargs.get("excludeTypes", []),
-                synapse_client=syn,
-            )
-        )
-
     mapping = _copyRecursive(
         syn, entity, destinationId, skipCopyAnnotations=skipCopyAnnotations, **kwargs
     )
@@ -462,6 +435,9 @@ def _copyRecursive(
     setProvenance = kwargs.get("setProvenance", "traceback")
     excludeTypes = kwargs.get("excludeTypes", [])
     updateExisting = kwargs.get("updateExisting", False)
+    # Only the call from copy() has no mapping yet. Recursive calls for children
+    # pass one in.
+    is_top_level = mapping is None
     if mapping is None:
         mapping = dict()
     # Check that passed in excludeTypes is file, table, and link
@@ -497,6 +473,29 @@ def _copyRecursive(
             "{} not copied - this file has access restrictions".format(ent.id)
         )
         return mapping
+
+    # A copy points to the same stored data as the original, so warn if the
+    # destination uses a different storage location. Check once, for the entity
+    # passed to copy(), and only after the checks above, so that a copy that fails
+    # or is skipped doesn't warn.
+    if is_top_level:
+        # Imported lazily to avoid a circular import with synapseclient.models
+        from synapseclient.core.async_utils import wrap_async_to_sync
+        from synapseclient.models.services.storage_location_check import (
+            warn_if_destination_storage_location_differs,
+        )
+
+        wrap_async_to_sync(
+            warn_if_destination_storage_location_differs(
+                entity_id=ent.id,
+                destination_id=destinationId,
+                operation="copy",
+                version_number=version,
+                exclude_types=excludeTypes,
+                synapse_client=syn,
+            )
+        )
+
     copiedId = None
 
     if isinstance(ent, Project):
