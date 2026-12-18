@@ -12,7 +12,10 @@ from typing import TYPE_CHECKING, Literal
 from synapseclient import Synapse
 from synapseclient.api import get_upload_destination
 from synapseclient.api.file_services import get_file_handle_for_download_async
-from synapseclient.core.exceptions import SynapseAuthorizationError
+from synapseclient.core.exceptions import (
+    SynapseAuthorizationError,
+    SynapseFileNotFoundError,
+)
 
 if TYPE_CHECKING:
     from synapseclient.models import File, RecordSet
@@ -38,7 +41,8 @@ async def get_data_storage_location_id(
     Returns:
         The storage location ID of the data, or None if the entity has no file
         handle, the file handle has no storage location (for example, an external
-        URL), or the user can't download the file and so can't read its file handle.
+        URL), the user can't download the file and so can't read its file handle,
+        or the file handle doesn't exist.
     """
     if not entity.data_file_handle_id:
         return None
@@ -54,9 +58,11 @@ async def get_data_storage_location_id(
             entity_type="FileEntity",
             synapse_client=synapse_client,
         )
-    except SynapseAuthorizationError:
-        # Without download permission the file handle can't be read. The storage
-        # location is unknown, so skip the check rather than block the operation.
+    except (SynapseAuthorizationError, SynapseFileNotFoundError):
+        # The file handle can't be read: the user can't download the file, or the
+        # handle doesn't exist. The storage location is unknown, so skip the check
+        # rather than block the operation. If the handle doesn't exist, the store
+        # that follows fails on it.
         return None
     return response.get("fileHandle", {}).get("storageLocationId")
 

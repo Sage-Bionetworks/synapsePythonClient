@@ -10,7 +10,10 @@ from synapseclient.core.constants.concrete_types import (
     FOLDER_ENTITY,
     RECORD_SET_ENTITY,
 )
-from synapseclient.core.exceptions import SynapseAuthorizationError
+from synapseclient.core.exceptions import (
+    SynapseAuthorizationError,
+    SynapseFileNotFoundError,
+)
 from synapseclient.models import File, FileHandle, Folder, Link, Project, RecordSet
 from synapseclient.models.mixins import UploadDestinationMixin
 from synapseclient.models.services.storage_location_check import (
@@ -389,16 +392,21 @@ class TestGetDataStorageLocationId:
         assert result is None
         mocked_lookup.assert_not_awaited()
 
-    async def test_no_download_permission_returns_none(self) -> None:
-        # GIVEN a file whose file handle isn't loaded, and a user who can't download it
+    @pytest.mark.parametrize(
+        "error",
+        [
+            SynapseAuthorizationError("not authorized"),
+            SynapseFileNotFoundError("not found"),
+        ],
+        ids=["no_download_permission", "file_handle_not_found"],
+    )
+    async def test_unreadable_file_handle_returns_none(self, error) -> None:
+        # GIVEN a file whose file handle isn't loaded and can't be read: the user
+        # can't download it, or the handle doesn't exist
         file = File(id=SYN_123, data_file_handle_id=FILE_HANDLE_ID)
 
         # WHEN I get the storage location of its data
-        with patch(
-            DATA_LOOKUP_PATCH,
-            new_callable=AsyncMock,
-            side_effect=SynapseAuthorizationError("not authorized"),
-        ):
+        with patch(DATA_LOOKUP_PATCH, new_callable=AsyncMock, side_effect=error):
             result = await get_data_storage_location_id(file, synapse_client=self.syn)
 
         # THEN the storage location is unknown instead of raising
