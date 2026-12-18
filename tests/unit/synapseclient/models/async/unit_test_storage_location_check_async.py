@@ -5,10 +5,14 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from synapseclient import Synapse
+from synapseclient.api.entity_services import EntityHeader
 from synapseclient.core.constants.concrete_types import (
     FILE_ENTITY,
     FOLDER_ENTITY,
+    LINK_ENTITY,
+    PROJECT_ENTITY,
     RECORD_SET_ENTITY,
+    TABLE_ENTITY,
 )
 from synapseclient.core.exceptions import (
     SynapseAuthorizationError,
@@ -561,11 +565,23 @@ class TestFileAndRecordSetMoveStorageLocationCheck:
         assert _storage_warnings(mocked_logger) == []
 
 
-FACTORY_GET_PATCH = "synapseclient.operations.get_async"
+TYPE_PATCH = "synapseclient.models.services.storage_location_check.get_entity_type"
 WARN_PATCH = (
     "synapseclient.models.services.storage_location_check."
     "warn_if_storage_location_differs"
 )
+
+
+def _fake_get_async(entity):
+    """A get_async to patch onto a model class. Returns the given entity and records
+    each instance it was called on."""
+    instances = []
+
+    async def get_async(self, *, synapse_client=None):
+        instances.append(self)
+        return entity
+
+    return get_async, instances
 
 
 class TestWarnIfDestinationStorageLocationDiffers:
@@ -584,11 +600,11 @@ class TestWarnIfDestinationStorageLocationDiffers:
         self.syn = syn
 
     @pytest.mark.parametrize(
-        "entity_class, entity_type",
-        [(File, "file"), (RecordSet, "record set")],
+        "entity_class, concrete_type, entity_type",
+        [(File, FILE_ENTITY, "file"), (RecordSet, RECORD_SET_ENTITY, "record set")],
     )
     async def test_file_and_record_set_use_data_storage_location(
-        self, entity_class, entity_type
+        self, entity_class, concrete_type, entity_type
     ) -> None:
         # GIVEN a file or record set with its data in storage location 1
         entity = entity_class(
@@ -597,10 +613,14 @@ class TestWarnIfDestinationStorageLocationDiffers:
             data_file_handle_id=FILE_HANDLE_ID,
             file_handle=FileHandle(id=FILE_HANDLE_ID, storage_location_id=1),
         )
+        get_async, instances = _fake_get_async(entity)
         with (
             patch(
-                FACTORY_GET_PATCH, new_callable=AsyncMock, return_value=entity
-            ) as mocked_get,
+                TYPE_PATCH,
+                new_callable=AsyncMock,
+                return_value=EntityHeader(id=SYN_123, type=concrete_type),
+            ) as mocked_type,
+            patch.object(entity_class, "get_async", get_async),
             patch(WARN_PATCH, new_callable=AsyncMock) as mocked_warn,
         ):
             # WHEN I check a copy of version 2 of it
@@ -622,24 +642,31 @@ class TestWarnIfDestinationStorageLocationDiffers:
             synapse_client=self.syn,
         )
 
-        # AND that version is retrieved without downloading it or following links
-        _, kwargs = mocked_get.call_args
-        assert mocked_get.call_args.args == (SYN_123,)
-        assert kwargs["version_number"] == 2
-        assert kwargs["file_options"].download_file is False
-        assert kwargs["link_options"].follow_link is False
+        # AND its type is looked up first
+        mocked_type.assert_awaited_once_with(entity_id=SYN_123, synapse_client=self.syn)
+        # AND that version is retrieved without downloading it
+        assert len(instances) == 1
+        assert instances[0].id == SYN_123
+        assert instances[0].version_number == 2
+        assert instances[0].download_file is False
 
     @pytest.mark.parametrize(
-        "container_class, entity_type",
-        [(Folder, "folder"), (Project, "project")],
+        "container_class, concrete_type, entity_type",
+        [(Folder, FOLDER_ENTITY, "folder"), (Project, PROJECT_ENTITY, "project")],
     )
     async def test_folder_and_project_use_upload_destination(
-        self, container_class, entity_type
+        self, container_class, concrete_type, entity_type
     ) -> None:
         # GIVEN a folder or project that uploads to storage location 12345
         container = container_class(id=SYN_123, parent_id=OLD_PARENT_ID)
+        get_async, instances = _fake_get_async(container)
         with (
-            patch(FACTORY_GET_PATCH, new_callable=AsyncMock, return_value=container),
+            patch(
+                TYPE_PATCH,
+                new_callable=AsyncMock,
+                return_value=EntityHeader(id=SYN_123, type=concrete_type),
+            ),
+            patch.object(container_class, "get_async", get_async),
             patch.object(
                 container_class,
                 "get_upload_destination_async",
@@ -665,26 +692,46 @@ class TestWarnIfDestinationStorageLocationDiffers:
             operation="copy",
             synapse_client=self.syn,
         )
+        # AND the folder or project is retrieved
+        assert [instance.id for instance in instances] == [SYN_123]
 
     @pytest.mark.parametrize(
-        "entity",
+        "entity, concrete_type",
         [
-            File(
-                id=SYN_123, parent_id=NEW_PARENT_ID, data_file_handle_id=FILE_HANDLE_ID
+            (
+                File(
+                    id=SYN_123,
+                    parent_id=NEW_PARENT_ID,
+                    data_file_handle_id=FILE_HANDLE_ID,
+                ),
+                FILE_ENTITY,
             ),
-            RecordSet(
-                id=SYN_123, parent_id=NEW_PARENT_ID, data_file_handle_id=FILE_HANDLE_ID
+            (
+                RecordSet(
+                    id=SYN_123,
+                    parent_id=NEW_PARENT_ID,
+                    data_file_handle_id=FILE_HANDLE_ID,
+                ),
+                RECORD_SET_ENTITY,
             ),
-            Folder(id=SYN_123, parent_id=NEW_PARENT_ID),
+            (Folder(id=SYN_123, parent_id=NEW_PARENT_ID), FOLDER_ENTITY),
         ],
         ids=["file", "record_set", "folder"],
     )
-    async def test_move_to_current_parent_skips_check(self, entity) -> None:
+    async def test_move_to_current_parent_skips_check(
+        self, entity, concrete_type
+    ) -> None:
         # GIVEN an entity that is already in the destination. A file or record set
         # whose file handle isn't loaded would otherwise look up its data's storage
         # location.
+        get_async, _ = _fake_get_async(entity)
         with (
-            patch(FACTORY_GET_PATCH, new_callable=AsyncMock, return_value=entity),
+            patch(
+                TYPE_PATCH,
+                new_callable=AsyncMock,
+                return_value=EntityHeader(id=SYN_123, type=concrete_type),
+            ),
+            patch.object(type(entity), "get_async", get_async),
             patch(DATA_LOOKUP_PATCH, new_callable=AsyncMock) as mocked_data_lookup,
             patch.object(
                 UploadDestinationMixin,
@@ -706,15 +753,22 @@ class TestWarnIfDestinationStorageLocationDiffers:
         mocked_upload_destination.assert_not_awaited()
         mocked_warn.assert_not_awaited()
 
-    @pytest.mark.parametrize("container_class", [Folder, Project])
-    async def test_copy_without_files_skips_check(self, container_class) -> None:
+    @pytest.mark.parametrize(
+        "container_class, concrete_type",
+        [(Folder, FOLDER_ENTITY), (Project, PROJECT_ENTITY)],
+    )
+    async def test_copy_without_files_skips_check(
+        self, container_class, concrete_type
+    ) -> None:
         # GIVEN a folder or project copy that excludes files
+        get_async, instances = _fake_get_async(container_class(id=SYN_123))
         with (
             patch(
-                FACTORY_GET_PATCH,
+                TYPE_PATCH,
                 new_callable=AsyncMock,
-                return_value=container_class(id=SYN_123),
+                return_value=EntityHeader(id=SYN_123, type=concrete_type),
             ),
+            patch.object(container_class, "get_async", get_async),
             patch.object(
                 container_class, "get_upload_destination_async", new_callable=AsyncMock
             ) as mocked_current,
@@ -729,19 +783,26 @@ class TestWarnIfDestinationStorageLocationDiffers:
                 synapse_client=self.syn,
             )
 
-        # THEN no storage location is looked up
+        # THEN the folder or project isn't retrieved, and no storage location is
+        # looked up
+        assert instances == []
         mocked_current.assert_not_awaited()
         mocked_destination.assert_not_awaited()
 
-    async def test_other_entity_types_skip_check(self) -> None:
-        # GIVEN a link
+    @pytest.mark.parametrize(
+        "concrete_type", [LINK_ENTITY, TABLE_ENTITY], ids=["link", "table"]
+    )
+    async def test_other_entity_types_skip_check(self, concrete_type) -> None:
+        # GIVEN a link or a table
         with (
             patch(
-                FACTORY_GET_PATCH,
+                TYPE_PATCH,
                 new_callable=AsyncMock,
-                return_value=Link(id=SYN_123, parent_id=OLD_PARENT_ID),
+                return_value=EntityHeader(id=SYN_123, type=concrete_type),
             ),
+            patch.object(Link, "get_async", new_callable=AsyncMock) as mocked_get,
             patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_destination,
+            patch(WARN_PATCH, new_callable=AsyncMock) as mocked_warn,
         ):
             # WHEN I check a copy of it
             await warn_if_destination_storage_location_differs(
@@ -751,31 +812,8 @@ class TestWarnIfDestinationStorageLocationDiffers:
                 synapse_client=self.syn,
             )
 
-        # THEN the destination isn't looked up
+        # THEN only its type is looked up: it isn't retrieved, and nothing is
+        # compared
+        mocked_get.assert_not_awaited()
         mocked_destination.assert_not_awaited()
-
-    async def test_dict_bundle_skips_check(self) -> None:
-        # GIVEN an entity type the factory returns as a raw dict bundle, as it does
-        # for a RecordSet
-        bundle = {
-            "entity": {
-                "id": SYN_123,
-                "parentId": OLD_PARENT_ID,
-                "concreteType": RECORD_SET_ENTITY,
-            },
-            "entityType": "recordset",
-        }
-        with (
-            patch(FACTORY_GET_PATCH, new_callable=AsyncMock, return_value=bundle),
-            patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_destination,
-        ):
-            # WHEN I check a copy of it
-            await warn_if_destination_storage_location_differs(
-                entity_id=SYN_123,
-                destination_id=NEW_PARENT_ID,
-                operation="copy",
-                synapse_client=self.syn,
-            )
-
-        # THEN it doesn't fail, and the destination isn't looked up
-        mocked_destination.assert_not_awaited()
+        mocked_warn.assert_not_awaited()

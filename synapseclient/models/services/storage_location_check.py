@@ -10,8 +10,14 @@ change that.
 from typing import TYPE_CHECKING, Literal
 
 from synapseclient import Synapse
-from synapseclient.api import get_upload_destination
+from synapseclient.api import get_entity_type, get_upload_destination
 from synapseclient.api.file_services import get_file_handle_for_download_async
+from synapseclient.core.constants.concrete_types import (
+    FILE_ENTITY,
+    FOLDER_ENTITY,
+    PROJECT_ENTITY,
+    RECORD_SET_ENTITY,
+)
 from synapseclient.core.exceptions import (
     SynapseAuthorizationError,
     SynapseFileNotFoundError,
@@ -147,35 +153,44 @@ async def warn_if_destination_storage_location_differs(
             `Synapse.allow_client_caching(False)` this will use the last created
             instance from the Synapse class constructor.
     """
-    # Imported lazily: synapseclient.operations imports synapseclient.models
+    # Imported lazily: synapseclient.models imports this module
     from synapseclient.models import File, Folder, Project, RecordSet
-    from synapseclient.operations import FileOptions, LinkOptions, get_async
 
-    entity = await get_async(
-        entity_id,
-        version_number=version_number,
-        file_options=FileOptions(download_file=False),
-        # Check the Link itself, not the entity it points to
-        link_options=LinkOptions(follow_link=False),
-        synapse_client=synapse_client,
+    # Get the type first with a small request, so other entity types skip the
+    # full get
+    entity_header = await get_entity_type(
+        entity_id=entity_id, synapse_client=synapse_client
     )
-
-    if not isinstance(entity, (File, RecordSet, Folder, Project)):
+    entity_class, entity_type = {
+        FILE_ENTITY: (File, "file"),
+        RECORD_SET_ENTITY: (RecordSet, "record set"),
+        FOLDER_ENTITY: (Folder, "folder"),
+        PROJECT_ENTITY: (Project, "project"),
+    }.get(entity_header.type, (None, None))
+    if entity_class is None:
         return
+
+    if entity_class in (File, RecordSet):
+        entity = await entity_class(
+            id=entity_id, version_number=version_number, download_file=False
+        ).get_async(synapse_client=synapse_client)
+    else:
+        # A folder or project copy that excludes files copies no data
+        if "file" in (exclude_types or []):
+            return
+        entity = await entity_class(id=entity_id).get_async(
+            synapse_client=synapse_client
+        )
 
     # Not a move: the entity stays where it is
     if operation == "move" and entity.parent_id == destination_id:
         return
 
-    if isinstance(entity, (File, RecordSet)):
-        entity_type = "file" if isinstance(entity, File) else "record set"
+    if entity_class in (File, RecordSet):
         current_storage_location_id = await get_data_storage_location_id(
             entity, synapse_client=synapse_client
         )
     else:
-        if "file" in (exclude_types or []):
-            return
-        entity_type = type(entity).__name__.lower()
         upload_destination = await entity.get_upload_destination_async(
             synapse_client=synapse_client
         )
