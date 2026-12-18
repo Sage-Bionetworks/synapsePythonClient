@@ -1436,18 +1436,33 @@ class TestPrivateGetEntityBundle:
             )
 
 
+MOVE_STORAGE_LOCATION_CHECK = (
+    "synapseclient.models.services.storage_location_check."
+    "warn_if_destination_storage_location_differs"
+)
+
+
 def test_move(syn: Synapse) -> None:
     pytest.raises(SynapseFileNotFoundError, syn.move, "abc", "syn123")
 
-    entity = Folder(name="folder", parent="syn456")
+    entity = Folder(name="folder", parent="syn456", id="syn123")
     moved_entity = entity
     moved_entity.parentId = "syn789"
     with (
         patch.object(syn, "get", return_value=entity) as syn_get_patch,
         patch.object(syn, "store", return_value=moved_entity) as syn_store_patch,
+        patch(
+            MOVE_STORAGE_LOCATION_CHECK, new_callable=AsyncMock
+        ) as storage_check_patch,
     ):
         assert moved_entity == syn.move("syn123", "syn789")
         syn_get_patch.assert_called_once_with("syn123", downloadFile=False)
+        storage_check_patch.assert_awaited_once_with(
+            entity_id="syn123",
+            destination_id="syn789",
+            operation="move",
+            synapse_client=syn,
+        )
         syn_store_patch.assert_called_once_with(moved_entity, forceVersion=False)
 
 
