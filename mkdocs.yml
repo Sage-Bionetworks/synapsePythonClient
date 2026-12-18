@@ -144,7 +144,7 @@ nav:
           - ContainerEntityJSONSchema: reference/experimental/mixins/container_json_schema.md
           - FormData: reference/experimental/mixins/form_data.md
           - FormGroup: reference/experimental/mixins/form_group.md
-          - StorageLocationConfigurable: reference/experimental/mixins/storage_location_configurable.md
+          - StorageLocationConfigurable: reference/experimental/mixins/storage_location.md
       - Exceptions: reference/exceptions.md
       - Permissions: reference/permissions.md
       - Core: reference/core.md
