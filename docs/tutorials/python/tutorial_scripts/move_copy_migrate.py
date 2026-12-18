@@ -74,25 +74,32 @@ print(
 # Scenario 3a: keep one copy, in a project that uses a storage location you own.
 # WARNING: This changes where the data of every file in the folder is stored.
 # Read the Migration tutorial and run against a test folder first.
-MY_DESTINATION_STORAGE_LOCATION_ID = 12345
-# Replace this with the Synapse ID of the project that uses that storage location
+
+# Replace these with your storage location's ID, and the Synapse ID of the
+# project that uses it
+DEST_STORAGE_LOCATION_ID = 12345
 DESTINATION_PROJECT_ID = "syn3456789"
 
-# Step 1: make the folder use the destination storage location
-experiment_1_folder.set_storage_location(
-    storage_location_id=MY_DESTINATION_STORAGE_LOCATION_ID
-)
+# Migration keeps track of its progress in a local database file
+MIGRATION_DB_PATH = os.path.expanduser("~/my_ad_project/migration.db")
+os.makedirs(os.path.dirname(MIGRATION_DB_PATH), exist_ok=True)
 
-# Step 2: migrate the data of every version of every file in the folder
+# Step 1: make the folder upload to the destination storage location
+experiment_1_folder.set_storage_location(storage_location_id=DEST_STORAGE_LOCATION_ID)
+
+# Step 2: migrate the data of every version of every file in the folder.
+# First, list what will be migrated.
 index_result = experiment_1_folder.index_files_for_migration(
-    dest_storage_location_id=MY_DESTINATION_STORAGE_LOCATION_ID,
-    db_path=os.path.expanduser("~/my_ad_project/migration.db"),
+    dest_storage_location_id=DEST_STORAGE_LOCATION_ID,
+    db_path=MIGRATION_DB_PATH,
     file_version_strategy="all",
 )
 print(f"Indexed counts by status: {index_result.counts_by_status}")
 
+# Then migrate it. This asks you to confirm first. It returns None if you decline,
+# or if it runs outside an interactive shell without force=True.
 migrate_result = experiment_1_folder.migrate_indexed_files(
-    db_path=os.path.expanduser("~/my_ad_project/migration.db"),
+    db_path=index_result.db_path,  # the same file the index step wrote
 )
 if migrate_result is not None:
     print(f"Migrated counts by status: {migrate_result.counts_by_status}")
