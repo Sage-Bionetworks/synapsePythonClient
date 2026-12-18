@@ -108,7 +108,7 @@ storage location that the destination uploads to.
 ```
 File data is in storage location 1
 Destination uploads to storage location 1
-Same storage location: you can move or copy this file.
+Same storage location: no migration needed.
 ```
 </details>
 

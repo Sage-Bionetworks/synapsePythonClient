@@ -43,9 +43,13 @@ destination_storage_location_id = upload_destination["storageLocationId"]
 print(f"File data is in storage location {file_storage_location_id}")
 print(f"Destination uploads to storage location {destination_storage_location_id}")
 if file_storage_location_id == destination_storage_location_id:
-    print("Same storage location: you can move or copy this file.")
+    print("Same storage location: no migration needed.")
 else:
-    print("Different storage locations: migrate, or download and re-upload.")
+    print(
+        "Different storage locations: a move or copy leaves the data where it is, "
+        "and logs a warning. To store the data in the destination's storage "
+        "location, migrate it, or download and re-upload it."
+    )
 # --8<-- [end:check_storage_locations]
 
 # --8<-- [start:move_file]
