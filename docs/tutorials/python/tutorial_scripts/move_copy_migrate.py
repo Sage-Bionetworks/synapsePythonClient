@@ -51,8 +51,9 @@ else:
 # --8<-- [end:check_storage_locations]
 
 # --8<-- [start:move_file]
-# Scenario 1a: keep one copy, in another folder of the same project
-my_file = File(id=MY_FILE_ID, download_file=False).get()
+# Scenario 1a: keep one copy, in another folder of the same project.
+# force_version=False keeps the file's version: a move only changes the parent.
+my_file = File(id=MY_FILE_ID, download_file=False, force_version=False).get()
 my_file.parent_id = experiment_2_folder.id
 my_file = my_file.store()
 print(f"Moved {my_file.id} to {my_file.parent_id}")
