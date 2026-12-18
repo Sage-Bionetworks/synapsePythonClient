@@ -40,8 +40,8 @@ for how storage locations work.
     location: if the data is removed from it, for example by the owner of an S3
     bucket, the copy stops working too.
 
-    So the client logs a warning when you move or copy a file, record set, or folder
-    into a place that uses a different storage location. The move or copy still
+    So the client logs a warning when you move or copy something into a place that
+    uses a different storage location. The move or copy still
     goes through, and the data stays where it was. The client checks only the item
     you move or copy, not the files and subfolders inside a folder, so a folder
     whose contents use another storage location doesn't trigger the warning.
@@ -95,8 +95,9 @@ Also:
 
 ## 2. Check where the data is stored
 
-Before you move or copy, compare the storage location of the file's data with the
-storage location that the destination uploads to.
+The client warns you when the storage locations differ. To check before you decide,
+compare the storage location of the file's data with the storage location that the
+destination uploads to.
 
 ```python
 --8<-- "docs/tutorials/python/tutorial_scripts/move_copy_migrate.py:check_storage_locations"
@@ -116,8 +117,8 @@ Storage location `1` is the default Synapse storage.
 
 ## Scenario 1: Inside one project
 
-In this scenario both folders use the project's storage location, so move and copy
-both work.
+In this scenario both folders use the project's storage location, so after a move or
+copy, the data is already in the right storage location.
 
 ### 1a. Keep one copy: move
 
@@ -254,6 +255,7 @@ new copy keeps working if the original is deleted.
 - [File.copy][synapseclient.models.File.copy]
 - [Folder][folder-reference-sync]
 - [Project][project-reference-sync]
+- [Project.get_upload_destination][synapseclient.models.Project.get_upload_destination]
 - [syn.login][synapseclient.Synapse.login]
 - [Custom Storage Locations Documentation](https://help.synapse.org/docs/Custom-Storage-Locations.2048327803.html)
 

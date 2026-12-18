@@ -9,3 +9,7 @@
 ---
 
 ::: synapseclient.models.protocols.storage_location_mixin_protocol.StorageLocationConfigurableSynchronousProtocol
+
+---
+
+::: synapseclient.models.services.MigrationResult

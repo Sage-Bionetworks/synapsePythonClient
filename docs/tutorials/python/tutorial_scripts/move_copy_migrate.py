@@ -3,11 +3,9 @@ Here is where you'll find the code for the "Move, copy, or migrate files" guide.
 """
 
 # --8<-- [start:setup]
-import asyncio
 import os
 
 import synapseclient
-from synapseclient.api import get_upload_destination
 from synapseclient.models import File, Folder, Project
 
 syn = synapseclient.login()
@@ -37,7 +35,7 @@ my_file = File(id=MY_FILE_ID, download_file=False).get()
 file_storage_location_id = my_file.file_handle.storage_location_id
 
 # Where does the destination store new uploads?
-upload_destination = asyncio.run(get_upload_destination(entity_id=shared_project.id))
+upload_destination = shared_project.get_upload_destination()
 destination_storage_location_id = upload_destination["storageLocationId"]
 
 print(f"File data is in storage location {file_storage_location_id}")
