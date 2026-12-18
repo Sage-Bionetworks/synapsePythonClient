@@ -24,7 +24,36 @@ from synapseclient.core.exceptions import (
 )
 
 if TYPE_CHECKING:
-    from synapseclient.models import File, RecordSet
+    from synapseclient.models import File, Folder, RecordSet
+
+
+def is_moved(
+    entity: "File | RecordSet | Folder",
+    existing_entity: "File | RecordSet | Folder | None",
+) -> bool:
+    """Whether storing an entity moves it to a new parent. Used by `store_async`
+    before the entity is stored, without calling Synapse.
+
+    The previous parent comes from the entity's last retrieved or stored state, or
+    else from `existing_entity`. When neither is known, for example when
+    create_or_update is False and the entity wasn't retrieved first, the move isn't
+    detected.
+
+    Arguments:
+        entity: The entity being stored, with its new `parent_id`.
+        existing_entity: The entity found in Synapse while storing, if any.
+
+    Returns:
+        True if the entity already exists and its parent changed.
+    """
+    previous_parent_id = (
+        entity._last_persistent_instance.parent_id
+        if entity._last_persistent_instance
+        else (existing_entity.parent_id if existing_entity else None)
+    )
+    return bool(
+        entity.id and previous_parent_id and entity.parent_id != previous_parent_id
+    )
 
 
 async def get_data_storage_location_id(

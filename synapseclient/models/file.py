@@ -42,6 +42,7 @@ from synapseclient.models.services.storable_entity_components import (
 )
 from synapseclient.models.services.storage_location_check import (
     get_data_storage_location_id,
+    is_moved,
     warn_if_storage_location_differs,
 )
 
@@ -898,14 +899,8 @@ class File(
 
         if self.has_changed:
             # Warn if a move leaves the file's data in a different storage location
-            # than its new parent. The move isn't detected when create_or_update is
-            # False and the file wasn't retrieved first.
-            previous_parent_id = (
-                self._last_persistent_instance.parent_id
-                if self._last_persistent_instance
-                else (existing_file.parent_id if existing_file else None)
-            )
-            if self.id and previous_parent_id and self.parent_id != previous_parent_id:
+            # than its new parent
+            if is_moved(self, existing_file):
                 await warn_if_storage_location_differs(
                     entity_type="file",
                     entity_id=self.id,

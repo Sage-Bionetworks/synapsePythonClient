@@ -22,6 +22,7 @@ from synapseclient.models import File, FileHandle, Folder, Link, Project, Record
 from synapseclient.models.mixins import UploadDestinationMixin
 from synapseclient.models.services.storage_location_check import (
     get_data_storage_location_id,
+    is_moved,
     warn_if_destination_storage_location_differs,
     warn_if_storage_location_differs,
 )
@@ -54,6 +55,58 @@ def mocked_logger(syn: Synapse):
     """Capture warnings logged through the test client."""
     with patch.object(syn, "logger") as logger:
         yield logger
+
+
+class TestIsMoved:
+    """Tests for is_moved."""
+
+    @pytest.mark.parametrize(
+        "entity_id, last_parent_id, existing_parent_id, expected",
+        [
+            # Retrieved or stored before: compared with that parent
+            (SYN_123, OLD_PARENT_ID, None, True),
+            (SYN_123, NEW_PARENT_ID, None, False),
+            # Not retrieved, but found in Synapse while storing: compared with the
+            # existing entity's parent
+            (SYN_123, None, OLD_PARENT_ID, True),
+            (SYN_123, None, NEW_PARENT_ID, False),
+            # The last retrieved or stored parent is used before the existing
+            # entity's
+            (SYN_123, NEW_PARENT_ID, OLD_PARENT_ID, False),
+            # Previous parent unknown: the move can't be detected
+            (SYN_123, None, None, False),
+            # A new entity, without an ID, isn't a move
+            (None, OLD_PARENT_ID, OLD_PARENT_ID, False),
+        ],
+        ids=[
+            "last_parent_differs",
+            "last_parent_same",
+            "existing_parent_differs",
+            "existing_parent_same",
+            "last_parent_used_before_existing",
+            "previous_parent_unknown",
+            "new_entity",
+        ],
+    )
+    def test_is_moved(
+        self, entity_id, last_parent_id, existing_parent_id, expected
+    ) -> None:
+        # GIVEN a folder being stored in NEW_PARENT_ID, with its last retrieved or
+        # stored state and the folder found in Synapse, if any
+        folder = Folder(id=entity_id, parent_id=NEW_PARENT_ID)
+        if last_parent_id:
+            folder._last_persistent_instance = Folder(
+                id=entity_id, parent_id=last_parent_id
+            )
+        existing_folder = (
+            Folder(id=entity_id, parent_id=existing_parent_id)
+            if existing_parent_id
+            else None
+        )
+
+        # WHEN I check whether storing it moves it
+        # THEN it is a move only if the previous parent is known and differs
+        assert is_moved(folder, existing_folder) is expected
 
 
 class TestWarnIfStorageLocationDiffers:

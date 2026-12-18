@@ -28,6 +28,7 @@ from synapseclient.models.services.storable_entity_components import (
     store_entity_components,
 )
 from synapseclient.models.services.storage_location_check import (
+    is_moved,
     warn_if_storage_location_differs,
 )
 
@@ -339,16 +340,10 @@ class Folder(
         )
         if self.has_changed:
             # Warn if a move leaves the folder in a different storage location than
-            # its new parent. The move isn't detected when
-            # create_or_update is False and the folder wasn't retrieved first.
-            previous_parent_id = (
-                self._last_persistent_instance.parent_id
-                if self._last_persistent_instance
-                else (existing_folder.parent_id if existing_folder else None)
-            )
-            # Compare self.parent_id, not parent_id: for an update given only an ID,
-            # the merge above fills self.parent_id from the existing folder.
-            if self.id and previous_parent_id and self.parent_id != previous_parent_id:
+            # its new parent. is_moved compares self.parent_id, not parent_id: for an
+            # update given only an ID, the merge above fills self.parent_id from the
+            # existing folder.
+            if is_moved(self, existing_folder):
                 current = await self.get_upload_destination_async(
                     synapse_client=synapse_client
                 )
