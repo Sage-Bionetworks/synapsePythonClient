@@ -1240,7 +1240,18 @@ def build_parser():
     )
     parser_add.set_defaults(func=store)
 
-    parser_mv = subparsers.add_parser("mv", help="Moves a file/folder in Synapse")
+    parser_mv = subparsers.add_parser(
+        "mv",
+        help="Moves an entity (for example, a file or folder) in Synapse",
+        description=(
+            "Moves an entity (for example, a file or folder) in Synapse. Moving "
+            "changes only "
+            "the parent: the data stays in its current storage location. If the new "
+            "parent uses a different storage location, a warning is shown. To change "
+            "where data is stored, migrate it, or download and re-upload it. See "
+            "'Move, copy, or migrate files' in the Python client docs."
+        ),
+    )
     parser_mv.add_argument(
         "--id",
         metavar="syn123",
@@ -1255,7 +1266,7 @@ def build_parser():
         type=str,
         required=True,
         dest="parentid",
-        help="Synapse ID of project or folder where file/folder will be moved ",
+        help="Synapse ID of project or folder where the entity will be moved.",
     )
     parser_mv.set_defaults(func=move)
 
@@ -1263,6 +1274,15 @@ def build_parser():
         "cp",
         help="Copies specific versions of synapse content such as files, folders and "
         "projects by recursively copying all sub-content",
+        description=(
+            "Copies specific versions of synapse content such as files, folders and "
+            "projects by recursively copying all sub-content. A copied file points to "
+            "the same stored data as the original, so the copy stays in the "
+            "original's storage location. If the destination uses a different "
+            "storage location, a warning is shown. To change where data is stored, "
+            "migrate it, or download and re-upload it. See 'Move, copy, or migrate "
+            "files' in the Python client docs."
+        ),
     )
     parser_cp.add_argument(
         "id", metavar="syn123", type=str, help="Id of entity in Synapse to be copied."

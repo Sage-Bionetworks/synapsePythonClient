@@ -29,12 +29,21 @@ from synapseclient.core.utils import (
     merge_dataclass_entities,
 )
 from synapseclient.models import Activity, Annotations
-from synapseclient.models.mixins import AccessControllable, BaseJSONSchema
+from synapseclient.models.mixins import (
+    AccessControllable,
+    BaseJSONSchema,
+    UploadDestinationMixin,
+)
 from synapseclient.models.protocols.file_protocol import FileSynchronousProtocol
 from synapseclient.models.services.search import get_id
 from synapseclient.models.services.storable_entity import store_entity
 from synapseclient.models.services.storable_entity_components import (
     store_entity_components,
+)
+from synapseclient.models.services.storage_location_check import (
+    get_data_storage_location_id,
+    is_moved,
+    warn_if_storage_location_differs,
 )
 
 if TYPE_CHECKING:
@@ -196,7 +205,12 @@ class FileHandle:
 
 @dataclass()
 @async_to_sync
-class File(FileSynchronousProtocol, AccessControllable, BaseJSONSchema):
+class File(
+    FileSynchronousProtocol,
+    AccessControllable,
+    BaseJSONSchema,
+    UploadDestinationMixin,
+):
     """A file within Synapse.
 
     Attributes:
@@ -885,6 +899,19 @@ class File(FileSynchronousProtocol, AccessControllable, BaseJSONSchema):
             self.path = client.cache.get(file_handle_id=self.data_file_handle_id)
 
         if self.has_changed:
+            # Warn if a move leaves the file's data in a different storage location
+            # than its new parent
+            if is_moved(self, existing_file):
+                await warn_if_storage_location_differs(
+                    entity_type="file",
+                    entity_id=self.id,
+                    current_storage_location_id=await get_data_storage_location_id(
+                        self, synapse_client=client
+                    ),
+                    destination_id=self.parent_id,
+                    synapse_client=client,
+                )
+
             synapse_file = {
                 "id": self.id,
                 "description": self.description,
@@ -1207,9 +1234,10 @@ class File(FileSynchronousProtocol, AccessControllable, BaseJSONSchema):
         Copy the file to another Synapse location. Defaults to the latest version of the
         file, or the version_number specified in the instance.
 
-        A copy is a new entity that points to the same stored data as the original.
-        The data isn't copied into the destination's storage location. See
-        [Move, copy, or migrate files][move-copy-migrate].
+        A copy points to the same stored data as the original, so the data stays in its
+        current storage location. If `parent_id` uses a different storage location, a
+        warning is logged. To change where data is stored, migrate it, or download and
+        re-upload it. See [Move, copy, or migrate files][move-copy-migrate].
 
         Arguments:
             parent_id: Synapse ID of a folder/project that the copied entity is being

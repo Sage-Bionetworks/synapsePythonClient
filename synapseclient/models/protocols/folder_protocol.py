@@ -104,9 +104,10 @@ class FolderSynchronousProtocol(Protocol):
         Copy the folder to another Synapse location. This will recursively copy all
         Tables, Links, Files, and Folders within the folder.
 
-        A copy is a new entity that points to the same stored data as the original.
-        The data isn't copied into the destination's storage location. See
-        [Move, copy, or migrate files][move-copy-migrate].
+        A copy points to the same stored data as the original, so the data stays in its
+        current storage location. If `parent_id` uses a different storage location, a
+        warning is logged. To change where data is stored, migrate it, or download and
+        re-upload it. See [Move, copy, or migrate files][move-copy-migrate].
 
         Arguments:
             parent_id: Synapse ID of a folder/project that the copied entity is

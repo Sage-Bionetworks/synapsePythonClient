@@ -195,10 +195,9 @@ synapse add [-h] (--parentid syn123 | --id syn123 | --type TYPE) [--name NAME]
 
 ### `mv`
 
-Moves a file/folder in Synapse.
+Moves an entity (for example, a file or folder) in Synapse.
 
-Moving changes the parent of the file or folder. It doesn't change where its data is
-stored. See [Move, copy, or migrate files][move-copy-migrate].
+Moving changes only the parent: the data stays in its current storage location. If the new parent uses a different storage location, a warning is shown. To change where data is stored, migrate it, or download and re-upload it. See [Move, copy, or migrate files][move-copy-migrate].
 
 ```bash
 synapse mv [-h] --id syn123 --parentid syn123
@@ -207,16 +206,14 @@ synapse mv [-h] --id syn123 --parentid syn123
 | Name                     | Type  | Description                                                      |
 |--------------------------|-------|------------------------------------------------------------------|
 | `--id`                   | Named | Id of entity in Synapse to be moved.                             |
-| `--parentid, --parentId` | Named | Synapse ID of project or folder where file/folder will be moved. |
+| `--parentid, --parentId` | Named | Synapse ID of project or folder where the entity will be moved.  |
 
 
 ### `cp`
 
 Copies specific versions of synapse content such as files, folders and projects by recursively copying all sub-content.
 
-A copy is a new entity that points to the same stored data as the original. It doesn't
-copy the data into the destination's storage location. See
-[Move, copy, or migrate files][move-copy-migrate].
+A copied file points to the same stored data as the original, so the copy stays in the original's storage location. If the destination uses a different storage location, a warning is shown. To change where data is stored, migrate it, or download and re-upload it. See [Move, copy, or migrate files][move-copy-migrate].
 
 ```bash
 synapse cp [-h] --destinationId syn123 [--version 1] [--setProvenance traceback] [--updateExisting] [--skipCopyAnnotations]

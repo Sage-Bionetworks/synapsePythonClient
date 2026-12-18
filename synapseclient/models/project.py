@@ -18,6 +18,7 @@ from synapseclient.models.mixins import (
     ContainerEntityJSONSchema,
     ProjectSettingsMixin,
     StorableContainer,
+    UploadDestinationMixin,
 )
 from synapseclient.models.protocols.project_protocol import ProjectSynchronousProtocol
 from synapseclient.models.services.search import get_id
@@ -48,6 +49,7 @@ class Project(
     StorableContainer,
     ContainerEntityJSONSchema,
     ProjectSettingsMixin,
+    UploadDestinationMixin,
 ):
     """A Project is a top-level container for organizing data in Synapse.
 
