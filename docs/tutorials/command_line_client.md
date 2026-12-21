@@ -197,7 +197,7 @@ synapse add [-h] (--parentid syn123 | --id syn123 | --type TYPE) [--name NAME]
 
 Moves an entity (for example, a file or folder) in Synapse.
 
-Moving changes only the parent: the data stays in its current storage location. If the new parent uses a different storage location, a warning is shown. To change where data is stored, migrate it, or download and re-upload it. See "Move, copy, or migrate files" in the Python client docs.
+Moving changes only the parent: the data stays in its current storage location. If the new parent uses a different storage location, a warning is shown. To change where data is stored, migrate it, or download and re-upload it. See [Move, copy, or migrate files][move-copy-migrate].
 
 ```bash
 synapse mv [-h] --id syn123 --parentid syn123
@@ -213,7 +213,7 @@ synapse mv [-h] --id syn123 --parentid syn123
 
 Copies specific versions of synapse content such as files, folders and projects by recursively copying all sub-content.
 
-A copied file points to the same stored data as the original, so the copy stays in the original's storage location. If the destination uses a different storage location, a warning is shown. To change where data is stored, migrate it, or download and re-upload it. See "Move, copy, or migrate files" in the Python client docs.
+A copied file points to the same stored data as the original, so the copy stays in the original's storage location. If the destination uses a different storage location, a warning is shown. To change where data is stored, migrate it, or download and re-upload it. See [Move, copy, or migrate files][move-copy-migrate].
 
 ```bash
 synapse cp [-h] --destinationId syn123 [--version 1] [--setProvenance traceback] [--updateExisting] [--skipCopyAnnotations]

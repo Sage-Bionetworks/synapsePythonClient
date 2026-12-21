@@ -25,15 +25,15 @@ By the end of these tutorials you'll have:
 - A [Entity View/File View](./python/entityview.md) created for your Project
 - A [Table](./python/table.md) created for your Project
 - A [Dataset](./python/dataset.md) created for your project
+- A [Dataset Collection](./python/dataset_collection.md) that groups your Datasets
+- A [Materialized View](./python/materializedview.md) that joins your Tables
+- A [Search Index](./python/search.md) for full-text search over a Table
 - A File with updated [sharing settings](./python/sharing_settings.md)
 - A [Wiki](./python/wiki.md) for your Project
 - A [Team](./python/team.md) created with one or more members
 - Methods to [upload data in bulk](./python/upload_data_in_bulk.md)
 - Methods to [download data in bulk](./python/download_data_in_bulk.md)
 - Methods to [download files by Synapse ID](./python/download_data_by_synid.md)
-- Methods to [move files and folders](./python/move_files_and_folders.md)
-- Methods to [migrate data to other storage locations](./python/migrate_data_to_other_storage_locations.md)
-
 
 ## More Information
 
