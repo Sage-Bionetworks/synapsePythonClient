@@ -201,23 +201,63 @@ entities to point to it. Synapse IDs, annotations, and folder structure don't ch
 - If someone else owns the destination storage location, ask them to run the
   migration.
 
-Migration doesn't change where the entities are, so it takes three steps:
+Migration doesn't change where the entities are, so it takes three steps.
 
-1. Make the folder upload to the destination storage location.
-1. Migrate the data. By default, migration adds a new version in the destination
-   storage location and leaves older versions where they are. To keep only one copy
-   of the data, use `file_version_strategy="all"` to migrate every version.
-1. Move the folder into the destination project. The folder and its data now use the
-   destination's storage location, so the move doesn't log a warning.
+**Step 1: make the folder upload to the destination storage location.**
 
 ```python
---8<-- "docs/tutorials/python/tutorial_scripts/move_copy_migrate.py:migrate"
+--8<-- "docs/tutorials/python/tutorial_scripts/move_copy_migrate.py:migrate_set_storage_location"
+```
+
+**Step 2: migrate the data** with the [`synapse migrate`](../tutorials/command_line_client.md#migrate)
+command, in a terminal. Set the folder's Synapse ID, printed in Step 1, your storage
+location's ID, and the path to a local file where migration keeps track of its
+progress:
+
+```bash
+--8<-- "docs/tutorials/python/tutorial_scripts/move_copy_migrate.sh:migrate_setup"
+```
+
+By default, migration adds a new version in the destination storage location and
+leaves older versions where they are. To keep only one copy of the data, use
+`--file_version_strategy all` to migrate every version.
+
+First, do a dry run. It lists what will be migrated, without migrating anything, and
+writes the list to a CSV file that you can review:
+
+```bash
+--8<-- "docs/tutorials/python/tutorial_scripts/move_copy_migrate.sh:migrate_dry_run"
+```
+
+Then run the same command without `--dryRun`. It asks you to confirm before it
+migrates anything:
+
+```bash
+--8<-- "docs/tutorials/python/tutorial_scripts/move_copy_migrate.sh:migrate_data"
+```
+
+<details class="example">
+  <summary>You'll notice the output looks like:</summary>
+
+```
+Indexed 3 items, 3 needing migration, 0 already stored in destination storage location (12345). Encountered 0 errors.
+...
+Completed migration of syn4567890. 3 files migrated. 0 errors encountered
+```
+</details>
+
+**Step 3: move the folder into the destination project.** Do this only after the
+migration is complete. The folder and its data now use the destination's storage
+location, so the move doesn't log a warning.
+
+```python
+--8<-- "docs/tutorials/python/tutorial_scripts/move_copy_migrate.py:migrate_move_folder"
 ```
 
 !!! warning
     Migration changes existing entities. Run it on a test folder first, and review
-    the index before you migrate. The [Migration](../tutorials/python/migration.md) tutorial
-    explains each step and its options.
+    the dry run's CSV file before you migrate. The [Migration](../tutorials/python/migration.md)
+    tutorial explains each step and its options.
 
 ### 3b. Keep two copies: download and re-upload
 
@@ -246,6 +286,10 @@ new copy keeps working if the original is deleted.
 
 ```python
 --8<-- "docs/tutorials/python/tutorial_scripts/move_copy_migrate.py"
+```
+
+```bash
+--8<-- "docs/tutorials/python/tutorial_scripts/move_copy_migrate.sh"
 ```
 </details>
 

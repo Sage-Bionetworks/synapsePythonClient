@@ -73,7 +73,7 @@ print(
 )
 # --8<-- [end:copy_file]
 
-# --8<-- [start:migrate]
+# --8<-- [start:migrate_set_storage_location]
 # Scenario 3a: keep one copy, in a project that uses a storage location you own.
 # WARNING: This changes where the data of every file in the folder is stored.
 # Read the Migration tutorial and run against a test folder first.
@@ -83,36 +83,22 @@ print(
 DEST_STORAGE_LOCATION_ID = 12345
 DESTINATION_PROJECT_ID = "syn3456789"
 
-# Migration keeps track of its progress in a local database file
-MIGRATION_DB_PATH = os.path.expanduser("~/my_ad_project/migration.db")
-os.makedirs(os.path.dirname(MIGRATION_DB_PATH), exist_ok=True)
-
 # Step 1: make the folder upload to the destination storage location
 experiment_1_folder.set_storage_location(storage_location_id=DEST_STORAGE_LOCATION_ID)
+print(f"Folder to migrate: {experiment_1_folder.id}")
+# --8<-- [end:migrate_set_storage_location]
 
-# Step 2: migrate the data of every version of every file in the folder.
-# First, list what will be migrated.
-index_result = experiment_1_folder.index_files_for_migration(
-    dest_storage_location_id=DEST_STORAGE_LOCATION_ID,
-    db_path=MIGRATION_DB_PATH,
-    file_version_strategy="all",
-)
-print(f"Indexed counts by status: {index_result.counts_by_status}")
+# Step 2: migrate the data with the `synapse migrate` command, in a terminal.
+# See move_copy_migrate.sh.
 
-# Then migrate it. This asks you to confirm first. It returns None if you decline,
-# or if it runs outside an interactive shell without force=True.
-migrate_result = experiment_1_folder.migrate_indexed_files(
-    db_path=index_result.db_path,  # the same file the index step wrote
-)
-if migrate_result is not None:
-    print(f"Migrated counts by status: {migrate_result.counts_by_status}")
-
-    # Step 3: the folder and its data now use the destination storage location,
-    # so moving it into the destination project doesn't log a warning
-    experiment_1_folder.parent_id = DESTINATION_PROJECT_ID
-    experiment_1_folder = experiment_1_folder.store()
-    print(f"Moved {experiment_1_folder.id} to {experiment_1_folder.parent_id}")
-# --8<-- [end:migrate]
+# --8<-- [start:migrate_move_folder]
+# Step 3: run this only after `synapse migrate` reports that the migration is
+# complete. The folder and its data now use the destination storage location,
+# so moving it into the destination project doesn't log a warning.
+experiment_1_folder.parent_id = DESTINATION_PROJECT_ID
+experiment_1_folder = experiment_1_folder.store()
+print(f"Moved {experiment_1_folder.id} to {experiment_1_folder.parent_id}")
+# --8<-- [end:migrate_move_folder]
 
 # --8<-- [start:download_and_reupload]
 # Scenario 3b: keep two independent copies, one in each storage location.
