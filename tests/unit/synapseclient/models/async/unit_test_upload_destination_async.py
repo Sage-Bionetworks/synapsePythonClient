@@ -1,7 +1,7 @@
 """Unit tests for UploadDestinationMixin.get_upload_destination_async and the
 UploadDestination models it returns."""
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -24,6 +24,7 @@ from synapseclient.models import (
     ProjectStorageLocationUsage,
     RecordSet,
     S3UploadDestination,
+    StorageLocation,
     UploadDestination,
     UploadType,
 )
@@ -212,6 +213,19 @@ class TestUploadDestinationFromDict:
             )
         )
 
+    async def test_unknown_upload_type_is_kept(self) -> None:
+        # GIVEN a response with an upload type this client doesn't list
+        response = {**UPLOAD_DESTINATION, "uploadType": "NEW_UPLOAD_TYPE"}
+
+        # WHEN I build the model
+        destination = _upload_destination_from_dict(response)
+
+        # THEN the upload type is kept as an UploadType, instead of raising
+        assert isinstance(destination.upload_type, UploadType)
+        assert destination.upload_type == "NEW_UPLOAD_TYPE"
+        assert destination.upload_type.value == "NEW_UPLOAD_TYPE"
+        assert destination.storage_location_id == 12345
+
     async def test_missing_fields_are_none(self) -> None:
         # GIVEN a response with only the concrete type
         response = {"concreteType": EXTERNAL_S3_UPLOAD_DESTINATION}
@@ -226,3 +240,51 @@ class TestUploadDestinationFromDict:
         assert destination.storage_location_id is None
         assert destination.upload_type is None
         assert destination.bucket is None
+
+
+class TestUploadType:
+    """Tests for UploadType, which UploadDestination and StorageLocation share."""
+
+    async def test_unknown_value_is_kept(self) -> None:
+        # WHEN I look up an upload type that isn't listed, twice
+        first = UploadType("NEW_UPLOAD_TYPE")
+        second = UploadType("NEW_UPLOAD_TYPE")
+
+        # THEN it is kept as an UploadType, and both lookups give the same member
+        assert isinstance(first, UploadType)
+        assert first == "NEW_UPLOAD_TYPE"
+        assert first is second
+
+        # AND the listed values still give their members
+        assert UploadType("S3") is UploadType.S3
+
+    async def test_storage_location_with_unknown_upload_type_logs_warning(
+        self,
+    ) -> None:
+        # GIVEN a storage location response with an upload type this client
+        # doesn't list
+        response = {
+            "storageLocationId": 99999,
+            "concreteType": "org.sagebionetworks.repo.model.project.S3StorageLocationSetting",
+            "uploadType": "NEW_UPLOAD_TYPE",
+        }
+        mock_client = MagicMock()
+
+        # WHEN I fill a StorageLocation from it
+        with patch(
+            "synapseclient.models.storage_location.Synapse.get_client",
+            return_value=mock_client,
+        ):
+            storage = StorageLocation().fill_from_dict(response)
+
+        # THEN it doesn't raise: the upload type is kept, and the unrecognized
+        # pair is logged
+        assert storage.upload_type == "NEW_UPLOAD_TYPE"
+        assert storage.storage_location_id == 99999
+        assert storage.storage_type is None
+        mock_client.logger.warning.assert_called_once_with(
+            "Unrecognized concreteType/uploadType pair "
+            "(org.sagebionetworks.repo.model.project.S3StorageLocationSetting, "
+            "NEW_UPLOAD_TYPE); "
+            "storage_type will not be set and type-specific fields will be empty."
+        )
