@@ -1104,13 +1104,16 @@ async def _index_container_async(
         children.append(child)
 
     async def index_child(child: Dict[str, Any]) -> None:
-        from synapseclient.operations import get_async
+        from synapseclient.operations import FileOptions, get_async
 
         async with synapse_client._get_parallel_file_transfer_semaphore(
             asyncio_event_loop=asyncio.get_running_loop()
         ):
+            # Indexing only needs entity metadata, so don't download file contents
             child_entity = await get_async(
-                synapse_id=child["id"], synapse_client=synapse_client
+                synapse_id=child["id"],
+                file_options=FileOptions(download_file=False),
+                synapse_client=synapse_client,
             )
 
             await _index_entity_async(
