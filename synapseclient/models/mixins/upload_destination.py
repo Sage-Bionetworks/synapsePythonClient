@@ -1,12 +1,14 @@
 """Mixin for entities that can report where new uploads to their location are stored."""
 
-from typing import Any
-
 from synapseclient import Synapse
 from synapseclient.api.entity_services import get_upload_destination
 from synapseclient.core.async_utils import async_to_sync, otel_trace_method
 from synapseclient.models.protocols.upload_destination_protocol import (
     UploadDestinationSynchronousProtocol,
+)
+from synapseclient.models.upload_destination import (
+    UploadDestination,
+    _upload_destination_from_dict,
 )
 
 
@@ -27,7 +29,7 @@ class UploadDestinationMixin(UploadDestinationSynchronousProtocol):
         self,
         *,
         synapse_client: Synapse | None = None,
-    ) -> dict[str, Any]:
+    ) -> UploadDestination:
         """Get where a new upload to this entity's location is stored.
 
         Synapse resolves the storage location that the entity inherits from its
@@ -46,9 +48,11 @@ class UploadDestinationMixin(UploadDestinationSynchronousProtocol):
                 instance from the Synapse class constructor.
 
         Returns:
-            The upload destination as a dictionary matching
-            <https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/file/UploadDestination.html>,
-            including the `storageLocationId`, `uploadType`, and `concreteType` keys.
+            The upload destination. It is an instance of the
+            [UploadDestination][synapseclient.models.UploadDestination] subclass
+            that matches the destination's type, for example
+            [S3UploadDestination][synapseclient.models.S3UploadDestination] for
+            the default Synapse storage.
 
         Raises:
             ValueError: If the entity does not have an id set.
@@ -68,7 +72,7 @@ class UploadDestinationMixin(UploadDestinationSynchronousProtocol):
             async def main():
                 folder = Folder(id="syn123")
                 destination = await folder.get_upload_destination_async()
-                print(destination["storageLocationId"])
+                print(destination.storage_location_id)
 
 
             asyncio.run(main())
@@ -77,6 +81,7 @@ class UploadDestinationMixin(UploadDestinationSynchronousProtocol):
         if not self.id:
             raise ValueError("The entity must have an id set.")
 
-        return await get_upload_destination(
+        response = await get_upload_destination(
             entity_id=self.id, synapse_client=synapse_client
         )
+        return _upload_destination_from_dict(response)

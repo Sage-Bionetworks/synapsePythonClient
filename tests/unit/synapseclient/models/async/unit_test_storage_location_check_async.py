@@ -18,7 +18,16 @@ from synapseclient.core.exceptions import (
     SynapseAuthorizationError,
     SynapseFileNotFoundError,
 )
-from synapseclient.models import File, FileHandle, Folder, Link, Project, RecordSet
+from synapseclient.models import (
+    File,
+    FileHandle,
+    Folder,
+    Link,
+    Project,
+    RecordSet,
+    S3UploadDestination,
+    UploadType,
+)
 from synapseclient.models.mixins import UploadDestinationMixin
 from synapseclient.models.services.storage_location_check import (
     get_data_storage_location_id,
@@ -38,7 +47,15 @@ CHECK_PATCH = (
 
 
 def _destination(storage_location_id: int) -> dict[str, int | str]:
+    """An UploadDestination REST response, as the api layer returns it."""
     return {"storageLocationId": storage_location_id, "uploadType": "S3"}
+
+
+def _destination_model(storage_location_id: int) -> S3UploadDestination:
+    """An upload destination model, as get_upload_destination_async returns it."""
+    return S3UploadDestination(
+        storage_location_id=storage_location_id, upload_type=UploadType.S3
+    )
 
 
 def _storage_warnings(logger: MagicMock) -> list[str]:
@@ -231,7 +248,7 @@ class TestFolderMoveStorageLocationCheck:
                 Folder,
                 "get_upload_destination_async",
                 new_callable=AsyncMock,
-                return_value=_destination(current_id),
+                return_value=_destination_model(current_id),
             ),
             patch(
                 CHECK_PATCH,
@@ -310,7 +327,7 @@ class TestFolderMoveStorageLocationCheck:
                 Folder,
                 "get_upload_destination_async",
                 new_callable=AsyncMock,
-                return_value=_destination(1),
+                return_value=_destination_model(1),
             ),
             patch(
                 CHECK_PATCH,
@@ -724,7 +741,7 @@ class TestWarnIfDestinationStorageLocationDiffers:
                 container_class,
                 "get_upload_destination_async",
                 new_callable=AsyncMock,
-                return_value=_destination(12345),
+                return_value=_destination_model(12345),
             ),
             patch(WARN_PATCH, new_callable=AsyncMock) as mocked_warn,
         ):

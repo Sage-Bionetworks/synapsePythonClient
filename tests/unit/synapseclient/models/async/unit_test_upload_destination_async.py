@@ -1,20 +1,47 @@
-"""Unit tests for UploadDestinationMixin.get_upload_destination_async."""
+"""Unit tests for UploadDestinationMixin.get_upload_destination_async and the
+UploadDestination models it returns."""
 
 from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from synapseclient import Synapse
-from synapseclient.models import File, Folder, Project, RecordSet
+from synapseclient.core.constants.concrete_types import (
+    EXTERNAL_GCP_UPLOAD_DESTINATION,
+    EXTERNAL_OBJECT_STORE_UPLOAD_DESTINATION,
+    EXTERNAL_S3_UPLOAD_DESTINATION,
+    EXTERNAL_UPLOAD_DESTINATION,
+    SYNAPSE_S3_UPLOAD_DESTINATION,
+)
+from synapseclient.models import (
+    ExternalGoogleCloudUploadDestination,
+    ExternalObjectStoreUploadDestination,
+    ExternalS3UploadDestination,
+    ExternalUploadDestination,
+    File,
+    Folder,
+    Project,
+    ProjectStorageLocationUsage,
+    RecordSet,
+    S3UploadDestination,
+    UploadDestination,
+    UploadType,
+)
+from synapseclient.models.upload_destination import _upload_destination_from_dict
 
 SYN_123 = "syn123"
 PATCH_TARGET = "synapseclient.models.mixins.upload_destination.get_upload_destination"
 UPLOAD_DESTINATION = {
-    "concreteType": "org.sagebionetworks.repo.model.file.S3UploadDestination",
+    "concreteType": SYNAPSE_S3_UPLOAD_DESTINATION,
     "storageLocationId": 12345,
     "uploadType": "S3",
 }
 ENTITY_CLASSES = [File, Folder, Project, RecordSet]
+COMMON_FIELDS = {
+    "storageLocationId": 12345,
+    "banner": "Uploading to the lab bucket",
+    "destinationProjectId": "syn999",
+}
 
 
 class TestGetUploadDestination:
@@ -25,7 +52,7 @@ class TestGetUploadDestination:
         self.syn = syn
 
     @pytest.mark.parametrize("entity_class", ENTITY_CLASSES)
-    async def test_returns_upload_destination(self, entity_class) -> None:
+    async def test_returns_upload_destination_model(self, entity_class) -> None:
         # GIVEN an entity with an id
         entity = entity_class(id=SYN_123)
 
@@ -35,8 +62,10 @@ class TestGetUploadDestination:
         ) as mocked_get:
             result = await entity.get_upload_destination_async(synapse_client=self.syn)
 
-        # THEN the REST response is returned unchanged
-        assert result == UPLOAD_DESTINATION
+        # THEN the REST response is returned as the matching model
+        assert isinstance(result, S3UploadDestination)
+        assert result.storage_location_id == 12345
+        assert result.upload_type is UploadType.S3
         mocked_get.assert_awaited_once_with(entity_id=SYN_123, synapse_client=self.syn)
 
     @pytest.mark.parametrize("entity_class", ENTITY_CLASSES)
@@ -51,3 +80,149 @@ class TestGetUploadDestination:
                 await entity.get_upload_destination_async(synapse_client=self.syn)
 
         mocked_get.assert_not_awaited()
+
+
+class TestUploadDestinationFromDict:
+    """Tests for building UploadDestination models from REST responses."""
+
+    @pytest.mark.parametrize(
+        "concrete_type, upload_type, type_fields, expected_class, expected_fields",
+        [
+            (
+                SYNAPSE_S3_UPLOAD_DESTINATION,
+                "S3",
+                {"baseKey": "base", "stsEnabled": True},
+                S3UploadDestination,
+                {"base_key": "base", "sts_enabled": True},
+            ),
+            (
+                EXTERNAL_S3_UPLOAD_DESTINATION,
+                "S3",
+                {
+                    "bucket": "lab-bucket",
+                    "baseKey": "base",
+                    "stsEnabled": False,
+                    "endpointUrl": "https://s3.amazonaws.com",
+                },
+                ExternalS3UploadDestination,
+                {
+                    "bucket": "lab-bucket",
+                    "base_key": "base",
+                    "sts_enabled": False,
+                    "endpoint_url": "https://s3.amazonaws.com",
+                },
+            ),
+            (
+                EXTERNAL_GCP_UPLOAD_DESTINATION,
+                "GOOGLECLOUDSTORAGE",
+                {"bucket": "gcs-bucket", "baseKey": "base"},
+                ExternalGoogleCloudUploadDestination,
+                {"bucket": "gcs-bucket", "base_key": "base"},
+            ),
+            (
+                EXTERNAL_UPLOAD_DESTINATION,
+                "SFTP",
+                {"url": "sftp://example.org/data"},
+                ExternalUploadDestination,
+                {"url": "sftp://example.org/data"},
+            ),
+            (
+                EXTERNAL_OBJECT_STORE_UPLOAD_DESTINATION,
+                "S3",
+                {
+                    "bucket": "object-bucket",
+                    "endpointUrl": "https://object.example.org",
+                    "keyPrefixUUID": "1234-abcd",
+                },
+                ExternalObjectStoreUploadDestination,
+                {
+                    "bucket": "object-bucket",
+                    "endpoint_url": "https://object.example.org",
+                    "key_prefix_uuid": "1234-abcd",
+                },
+            ),
+        ],
+        ids=["s3", "external_s3", "google_cloud", "external", "object_store"],
+    )
+    async def test_builds_model_for_concrete_type(
+        self, concrete_type, upload_type, type_fields, expected_class, expected_fields
+    ) -> None:
+        # GIVEN an UploadDestination REST response of one concrete type
+        response = {
+            "concreteType": concrete_type,
+            "uploadType": upload_type,
+            **COMMON_FIELDS,
+            **type_fields,
+        }
+
+        # WHEN I build the model
+        destination = _upload_destination_from_dict(response)
+
+        # THEN it is the matching class, with the common and type-specific fields
+        assert type(destination) is expected_class
+        assert destination.concrete_type == concrete_type
+        assert destination.storage_location_id == 12345
+        assert destination.upload_type is UploadType(upload_type)
+        assert destination.banner == "Uploading to the lab bucket"
+        assert destination.destination_project_id == "syn999"
+        assert destination.project_storage_location_usage is None
+        for field_name, value in expected_fields.items():
+            assert getattr(destination, field_name) == value
+
+    async def test_unknown_concrete_type_builds_base_model(self) -> None:
+        # GIVEN a response with a concrete type this client doesn't know
+        response = {
+            "concreteType": "org.sagebionetworks.repo.model.file.NewUploadDestination",
+            "uploadType": "S3",
+            "bucket": "ignored",
+            **COMMON_FIELDS,
+        }
+
+        # WHEN I build the model
+        destination = _upload_destination_from_dict(response)
+
+        # THEN it is the base class, with the common fields filled
+        assert type(destination) is UploadDestination
+        assert destination.storage_location_id == 12345
+        assert destination.upload_type is UploadType.S3
+        assert not hasattr(destination, "bucket")
+
+    async def test_builds_project_storage_location_usage(self) -> None:
+        # GIVEN a response that includes the project's storage location usage
+        response = {
+            **UPLOAD_DESTINATION,
+            "projectStorageLocationUsage": {
+                "storageLocationId": 12345,
+                "sumFileBytes": 2048,
+                "maxAllowedFileBytes": 4096,
+                "isOverLimit": False,
+            },
+        }
+
+        # WHEN I build the model
+        destination = _upload_destination_from_dict(response)
+
+        # THEN the usage is a ProjectStorageLocationUsage model
+        assert destination.project_storage_location_usage == (
+            ProjectStorageLocationUsage(
+                storage_location_id=12345,
+                sum_file_bytes=2048,
+                max_allowed_file_bytes=4096,
+                is_over_limit=False,
+            )
+        )
+
+    async def test_missing_fields_are_none(self) -> None:
+        # GIVEN a response with only the concrete type
+        response = {"concreteType": EXTERNAL_S3_UPLOAD_DESTINATION}
+
+        # WHEN I build the model
+        destination = _upload_destination_from_dict(response)
+
+        # THEN every other field is None
+        assert destination == ExternalS3UploadDestination(
+            concrete_type=EXTERNAL_S3_UPLOAD_DESTINATION
+        )
+        assert destination.storage_location_id is None
+        assert destination.upload_type is None
+        assert destination.bucket is None

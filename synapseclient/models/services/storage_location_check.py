@@ -223,7 +223,7 @@ async def warn_if_destination_storage_location_differs(
         upload_destination = await entity.get_upload_destination_async(
             synapse_client=synapse_client
         )
-        current_storage_location_id = upload_destination.get("storageLocationId")
+        current_storage_location_id = upload_destination.storage_location_id
 
     await warn_if_storage_location_differs(
         entity_type=entity_type,

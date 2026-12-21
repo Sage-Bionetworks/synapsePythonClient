@@ -1,9 +1,12 @@
 """Protocol for the specific methods of this class that have synchronous counterparts
 generated at runtime."""
 
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from synapseclient import Synapse
+
+if TYPE_CHECKING:
+    from synapseclient.models.upload_destination import UploadDestination
 
 
 class UploadDestinationSynchronousProtocol(Protocol):
@@ -16,7 +19,7 @@ class UploadDestinationSynchronousProtocol(Protocol):
         self,
         *,
         synapse_client: Synapse | None = None,
-    ) -> dict[str, Any]:
+    ) -> "UploadDestination":
         """Get where a new upload to this entity's location is stored.
 
         Synapse resolves the storage location that the entity inherits from its
@@ -35,9 +38,11 @@ class UploadDestinationSynchronousProtocol(Protocol):
                 instance from the Synapse class constructor.
 
         Returns:
-            The upload destination as a dictionary matching
-            <https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/file/UploadDestination.html>,
-            including the `storageLocationId`, `uploadType`, and `concreteType` keys.
+            The upload destination. It is an instance of the
+            [UploadDestination][synapseclient.models.UploadDestination] subclass
+            that matches the destination's type, for example
+            [S3UploadDestination][synapseclient.models.S3UploadDestination] for
+            the default Synapse storage.
 
         Raises:
             ValueError: If the entity does not have an id set.
@@ -53,7 +58,7 @@ class UploadDestinationSynchronousProtocol(Protocol):
 
             folder = Folder(id="syn123")
             destination = folder.get_upload_destination()
-            print(destination["storageLocationId"])
+            print(destination.storage_location_id)
             ```
         """
-        return {}
+        return None

@@ -350,7 +350,7 @@ class Folder(
                 await warn_if_storage_location_differs(
                     entity_type="folder",
                     entity_id=self.id,
-                    current_storage_location_id=current.get("storageLocationId"),
+                    current_storage_location_id=current.storage_location_id,
                     destination_id=self.parent_id,
                     synapse_client=synapse_client,
                 )
