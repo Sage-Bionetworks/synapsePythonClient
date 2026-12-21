@@ -36,7 +36,7 @@ file_storage_location_id = my_file.file_handle.storage_location_id
 
 # Where does the destination store new uploads?
 upload_destination = shared_project.get_upload_destination()
-destination_storage_location_id = upload_destination["storageLocationId"]
+destination_storage_location_id = upload_destination.storage_location_id
 
 print(f"File data is in storage location {file_storage_location_id}")
 print(f"Destination uploads to storage location {destination_storage_location_id}")
