@@ -16,36 +16,43 @@ from synapseclient.models.storage_location import UploadType
 
 @dataclass()
 class ProjectStorageLocationUsage:
-    """The current size and limits of a project's storage location.
+    """Represent the current size and limits for a single project storage location.
 
     Represents
     <https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/limits/ProjectStorageLocationUsage.html>.
 
     Attributes:
         storage_location_id: The ID of the storage location.
-        sum_file_bytes: The total size, in bytes, of the files in the project that
-            are stored in this storage location.
-        max_allowed_file_bytes: The most bytes the project may store in this
-            storage location. `None` means there is no limit.
-        is_over_limit: Whether the project stores more than
-            `max_allowed_file_bytes` in this storage location. While it does, new
-            uploads to the storage location are blocked.
+        sum_file_bytes: The total number of bytes, of files, currently associated
+            with this project storage location.
+        max_allowed_file_bytes: When missing, there is no limit for this project
+            storage location. When set, this number represents the total number of
+            allowed bytes for this project storage location. If the
+            `sum_file_bytes` is greater than this value, then this project storage
+            location is over its limit and all new uploads to this project storage
+            location will be blocked.
+        is_over_limit: When true, `sum_file_bytes` is greater than
+            `max_allowed_file_bytes` and all new uploads to this project storage
+            location will be blocked.
     """
 
     storage_location_id: int | None = None
     """The ID of the storage location."""
 
     sum_file_bytes: int | None = None
-    """The total size, in bytes, of the files in the project that are stored in
-    this storage location."""
+    """The total number of bytes, of files, currently associated with this project
+    storage location."""
 
     max_allowed_file_bytes: int | None = None
-    """The most bytes the project may store in this storage location. `None` means
-    there is no limit."""
+    """When missing, there is no limit for this project storage location. When set,
+    this number represents the total number of allowed bytes for this project
+    storage location. If the `sum_file_bytes` is greater than this value, then this
+    project storage location is over its limit and all new uploads to this project
+    storage location will be blocked."""
 
     is_over_limit: bool | None = None
-    """Whether the project stores more than `max_allowed_file_bytes` in this storage
-    location. While it does, new uploads to the storage location are blocked."""
+    """When true, `sum_file_bytes` is greater than `max_allowed_file_bytes` and all
+    new uploads to this project storage location will be blocked."""
 
     def fill_from_dict(
         self, synapse_response: dict[str, Any]
@@ -67,37 +74,35 @@ class ProjectStorageLocationUsage:
 
 @dataclass()
 class UploadDestination(EnumCoercionMixin):
-    """Where a new upload to an entity's location is stored.
+    """The upload destination contains information to start an upload of a file
+    generated according to the underlying
+    [StorageLocationSetting][synapseclient.models.StorageLocation].
 
     Represents
     <https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/file/UploadDestination.html>.
     `get_upload_destination` on a File, RecordSet, Folder, or Project returns the
     subclass that matches the destination's type:
 
-    - [S3UploadDestination][synapseclient.models.S3UploadDestination]: the default
-      Synapse storage.
-    - [ExternalS3UploadDestination][synapseclient.models.ExternalS3UploadDestination]:
-      an S3 bucket connected to Synapse.
-    - [ExternalGoogleCloudUploadDestination][synapseclient.models.ExternalGoogleCloudUploadDestination]:
-      a Google Cloud Storage bucket connected to Synapse.
-    - [ExternalUploadDestination][synapseclient.models.ExternalUploadDestination]:
-      an SFTP or HTTPS server.
-    - [ExternalObjectStoreUploadDestination][synapseclient.models.ExternalObjectStoreUploadDestination]:
-      an S3-compatible bucket not managed by Synapse.
+    - [S3UploadDestination][synapseclient.models.S3UploadDestination]
+    - [ExternalS3UploadDestination][synapseclient.models.ExternalS3UploadDestination]
+    - [ExternalGoogleCloudUploadDestination][synapseclient.models.ExternalGoogleCloudUploadDestination]
+    - [ExternalUploadDestination][synapseclient.models.ExternalUploadDestination]
+    - [ExternalObjectStoreUploadDestination][synapseclient.models.ExternalObjectStoreUploadDestination]
 
     A destination of a type this client doesn't know is returned as an
     `UploadDestination`, with only these common attributes.
 
     Attributes:
-        concrete_type: The REST API type of the destination, for example
-            `org.sagebionetworks.repo.model.file.S3UploadDestination`.
-        storage_location_id: The ID of the storage location that new uploads go to.
-            The default Synapse storage is `1`.
-        upload_type: How files are uploaded to the destination.
-        banner: The text to show the user when an upload starts.
-        destination_project_id: The ID of the project that the file is uploaded to.
-        project_storage_location_usage: The current size and limits of the
-            project's storage location.
+        concrete_type: Indicates which implementation this object represents.
+        storage_location_id: The unique id for the storage location, that points to
+            the StorageLocationSetting.
+        upload_type: The enumeration of possible upload types.
+        banner: If set, the client should show this banner every time an upload is
+            initiated.
+        destination_project_id: The ID of the project where this file will be
+            uploaded.
+        project_storage_location_usage: Represent the current size and limits for a
+            single project storage location.
 
     Example: Check where a folder uploads to
         &nbsp;
@@ -119,24 +124,25 @@ class UploadDestination(EnumCoercionMixin):
     _ENUM_FIELDS = {"upload_type": UploadType}
 
     concrete_type: str | None = None
-    """The REST API type of the destination, for example
-    `org.sagebionetworks.repo.model.file.S3UploadDestination`."""
+    """Indicates which implementation this object represents."""
 
     storage_location_id: int | None = None
-    """The ID of the storage location that new uploads go to. The default Synapse
-    storage is `1`."""
+    """The unique id for the storage location, that points to the
+    StorageLocationSetting."""
 
     upload_type: UploadType | None = None
-    """How files are uploaded to the destination."""
+    """The enumeration of possible upload types."""
 
     banner: str | None = None
-    """The text to show the user when an upload starts."""
+    """If set, the client should show this banner every time an upload is
+    initiated."""
 
     destination_project_id: str | None = None
-    """The ID of the project that the file is uploaded to."""
+    """The ID of the project where this file will be uploaded."""
 
     project_storage_location_usage: ProjectStorageLocationUsage | None = None
-    """The current size and limits of the project's storage location."""
+    """Represent the current size and limits for a single project storage
+    location."""
 
     def fill_from_dict(self, synapse_response: dict[str, Any]) -> "UploadDestination":
         """Converts a response from the REST API into this dataclass.
@@ -161,7 +167,9 @@ class UploadDestination(EnumCoercionMixin):
 
 @dataclass()
 class S3UploadDestination(UploadDestination):
-    """An upload destination in the default Synapse storage.
+    """The upload destination contains information to start an upload to the
+    default Synapse storage location that exists on Amazon S3. This destination is
+    mapped from an S3StorageLocationSetting.
 
     Represents
     <https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/file/S3UploadDestination.html>.
@@ -169,16 +177,15 @@ class S3UploadDestination(UploadDestination):
     and these:
 
     Attributes:
-        base_key: The prefix, or folder, in the bucket that files are stored under.
-        sts_enabled: Whether STS (AWS Security Token Service) is enabled on the
-            storage location.
+        base_key: The optional base key, which acts as a prefix or a base folder.
+        sts_enabled: Enables STS on this Storage Location.
     """
 
     base_key: str | None = None
-    """The prefix, or folder, in the bucket that files are stored under."""
+    """The optional base key, which acts as a prefix or a base folder."""
 
     sts_enabled: bool | None = None
-    """Whether STS (AWS Security Token Service) is enabled on the storage location."""
+    """Enables STS on this Storage Location."""
 
     def fill_from_dict(self, synapse_response: dict[str, Any]) -> "S3UploadDestination":
         """Converts a response from the REST API into this dataclass.
@@ -197,7 +204,9 @@ class S3UploadDestination(UploadDestination):
 
 @dataclass()
 class ExternalS3UploadDestination(UploadDestination):
-    """An upload destination in an S3 bucket connected to Synapse.
+    """This upload destination contains information to start an upload to an
+    external S3 bucket connected with Synapse. The destination is mapped from an
+    ExternalS3StorageLocationSetting.
 
     Represents
     <https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/file/ExternalS3UploadDestination.html>.
@@ -205,24 +214,23 @@ class ExternalS3UploadDestination(UploadDestination):
     and these:
 
     Attributes:
-        bucket: The name of the S3 bucket.
-        base_key: The prefix, or folder, in the bucket that files are stored under.
-        sts_enabled: Whether STS (AWS Security Token Service) is enabled on the
-            storage location.
-        endpoint_url: The URL of the S3 endpoint.
+        bucket: The bucket to use.
+        base_key: The optional base key, which acts as a prefix or a base folder.
+        sts_enabled: Enables STS on this Storage Location.
+        endpoint_url: The s3 endpoint url (default: https://s3.amazonaws.com).
     """
 
     bucket: str | None = None
-    """The name of the S3 bucket."""
+    """The bucket to use."""
 
     base_key: str | None = None
-    """The prefix, or folder, in the bucket that files are stored under."""
+    """The optional base key, which acts as a prefix or a base folder."""
 
     sts_enabled: bool | None = None
-    """Whether STS (AWS Security Token Service) is enabled on the storage location."""
+    """Enables STS on this Storage Location."""
 
     endpoint_url: str | None = None
-    """The URL of the S3 endpoint."""
+    """The s3 endpoint url (default: https://s3.amazonaws.com)."""
 
     def fill_from_dict(
         self, synapse_response: dict[str, Any]
@@ -245,7 +253,9 @@ class ExternalS3UploadDestination(UploadDestination):
 
 @dataclass()
 class ExternalGoogleCloudUploadDestination(UploadDestination):
-    """An upload destination in a Google Cloud Storage bucket connected to Synapse.
+    """This upload destination contains information to start an upload to an
+    external Google Cloud Storage bucket connected with Synapse. The destination is
+    mapped from an ExternalGoogleCloudStorageLocationSetting.
 
     Represents
     <https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/file/ExternalGoogleCloudUploadDestination.html>.
@@ -253,15 +263,15 @@ class ExternalGoogleCloudUploadDestination(UploadDestination):
     and these:
 
     Attributes:
-        bucket: The name of the Google Cloud Storage bucket.
-        base_key: The prefix, or folder, in the bucket that files are stored under.
+        bucket: The bucket to use.
+        base_key: The optional base key, which acts as a prefix or a base folder.
     """
 
     bucket: str | None = None
-    """The name of the Google Cloud Storage bucket."""
+    """The bucket to use."""
 
     base_key: str | None = None
-    """The prefix, or folder, in the bucket that files are stored under."""
+    """The optional base key, which acts as a prefix or a base folder."""
 
     def fill_from_dict(
         self, synapse_response: dict[str, Any]
@@ -282,7 +292,9 @@ class ExternalGoogleCloudUploadDestination(UploadDestination):
 
 @dataclass()
 class ExternalUploadDestination(UploadDestination):
-    """An upload destination on an SFTP or HTTPS server.
+    """This upload destination contains information to start an upload to an SFTP
+    or HTTPS destination. The destination is mapped from an
+    ExternalStorageLocationSetting.
 
     Represents
     <https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/file/ExternalUploadDestination.html>.
@@ -290,11 +302,11 @@ class ExternalUploadDestination(UploadDestination):
     and these:
 
     Attributes:
-        url: The URL to upload the file to.
+        url: The generated file URL for uploading to the external destination.
     """
 
     url: str | None = None
-    """The URL to upload the file to."""
+    """The generated file URL for uploading to the external destination."""
 
     def fill_from_dict(
         self, synapse_response: dict[str, Any]
@@ -314,7 +326,9 @@ class ExternalUploadDestination(UploadDestination):
 
 @dataclass()
 class ExternalObjectStoreUploadDestination(UploadDestination):
-    """An upload destination in an S3-compatible bucket not managed by Synapse.
+    """The upload destination contains information necessary to start an upload to
+    an S3 bucket not managed by Synapse. This destination is mapped from an
+    ExternalObjectStorageLocationSetting.
 
     Represents
     <https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/file/ExternalObjectStoreUploadDestination.html>.
@@ -322,22 +336,23 @@ class ExternalObjectStoreUploadDestination(UploadDestination):
     and these:
 
     Attributes:
-        bucket: The name of the bucket.
-        endpoint_url: The URL of the S3-compatible endpoint.
-        key_prefix_uuid: A UUID to use as the start of the file's key in the
-            bucket. Synapse generates a new one each time it returns an upload
-            destination.
+        bucket: The bucket to use.
+        endpoint_url: Endpoint URL of the S3 service (for example:
+            'https://s3.amazonaws.com').
+        key_prefix_uuid: A UUID prefix used to identify the file to be uploaded.
+            This field will have a new, unique value every time a new
+            UploadDestination is retrieved.
     """
 
     bucket: str | None = None
-    """The name of the bucket."""
+    """The bucket to use."""
 
     endpoint_url: str | None = None
-    """The URL of the S3-compatible endpoint."""
+    """Endpoint URL of the S3 service (for example: 'https://s3.amazonaws.com')."""
 
     key_prefix_uuid: str | None = None
-    """A UUID to use as the start of the file's key in the bucket. Synapse generates
-    a new one each time it returns an upload destination."""
+    """A UUID prefix used to identify the file to be uploaded. This field will have
+    a new, unique value every time a new UploadDestination is retrieved."""
 
     def fill_from_dict(
         self, synapse_response: dict[str, Any]
