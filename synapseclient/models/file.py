@@ -232,6 +232,7 @@ class File(
         description: The description of this file. Must be 1000 characters or less.
         parent_id: The ID of the Entity that is the parent of this Entity. Setting this
             to a new value and storing it will move this File under the new parent.
+            Moving doesn't change where the file's data is stored.
         version_label: The version label for this entity. Updates to the entity will
             increment the version number.
         version_comment: The version comment for this entity
@@ -1236,7 +1237,7 @@ class File(
         A copy points to the same stored data as the original, so the data stays in its
         current storage location. If `parent_id` uses a different storage location, a
         warning is logged. To change where data is stored, migrate it, or download and
-        re-upload it. See "Move, copy, or migrate files" in the Python client docs.
+        re-upload it. See [Move, copy, or migrate files][move-copy-migrate].
 
         Arguments:
             parent_id: Synapse ID of a folder/project that the copied entity is being
