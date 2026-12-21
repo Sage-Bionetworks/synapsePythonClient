@@ -57,17 +57,21 @@ StorageLocationType.PROXY = StorageLocationType("PROXY", "ProxyStorageLocationSe
 
 
 class UploadType(ForwardCompatibleStrEnum):
-    """Enumeration of upload types for storage locations.
+    """The enumeration of possible upload types.
 
+    Represents
+    <https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/file/UploadType.html>.
     An upload type that Synapse returns but this client doesn't list is kept as a
     new member instead of raising an error.
 
     Attributes:
-        S3: Amazon S3 compatible upload.
-        GOOGLE_CLOUD_STORAGE: Google Cloud Storage upload.
-        SFTP: SFTP upload.
-        HTTPS: HTTPS upload (typically used with proxy storage).
-        NONE: No upload type specified.
+        S3: An upload to an Amazon Web Services S3 bucket.
+        GOOGLE_CLOUD_STORAGE: An upload to a Google Cloud Platform storage bucket.
+            The REST value is `GOOGLECLOUDSTORAGE`.
+        SFTP: An upload using the Secure File Transfer Protocol (SFTP).
+        HTTPS: An upload using the HTTPS protocol.
+        PROXYLOCAL: An upload using a local proxy service.
+        NONE: No upload type, for when the upload type is unknown or unspecified.
     """
 
     S3 = "S3"
