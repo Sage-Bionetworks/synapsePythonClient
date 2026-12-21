@@ -1911,6 +1911,49 @@ class TestIndexContainerAsync:
         row = cursor.execute("SELECT id FROM migrations WHERE id='syn1'").fetchone()
         assert row is not None
 
+    async def test_gets_children_without_downloading(self):
+        # GIVEN a folder with two child files
+        conn = sqlite3.connect(":memory:")
+        cursor = conn.cursor()
+        _ensure_schema(cursor)
+        conn.commit()
+
+        client = _make_mock_client()
+        et = MagicMock()
+        et.type = concrete_types.FOLDER_ENTITY
+
+        async def _mock_get_children(parent, include_types, synapse_client):
+            yield {"id": "syn3"}
+            yield {"id": "syn4"}
+
+        with (
+            patch(f"{MODULE}.get_entity_type", new=AsyncMock(return_value=et)),
+            patch(f"{MODULE}.get_children", _mock_get_children),
+            patch(
+                "synapseclient.operations.get_async",
+                new=AsyncMock(return_value=_make_entity("syn3")),
+            ) as mock_get,
+            patch(f"{MODULE}._index_entity_async", new=AsyncMock()),
+        ):
+            # WHEN the folder is indexed
+            await _index_container_async(
+                conn=conn,
+                cursor=cursor,
+                entity_id="syn2",
+                parent_id="syn1",
+                dest_storage_location_id="99",
+                source_storage_location_ids=[],
+                file_version_strategy="new",
+                include_table_files=False,
+                continue_on_error=False,
+                synapse_client=client,
+            )
+
+        # THEN each child is fetched without downloading its file
+        assert mock_get.await_count == 2
+        for call in mock_get.await_args_list:
+            assert call.kwargs["file_options"].download_file is False
+
     @pytest.mark.asyncio
     async def test_includes_table_type_when_flag_set(self):
         conn = sqlite3.connect(":memory:")
