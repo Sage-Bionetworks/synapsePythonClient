@@ -347,6 +347,10 @@ def copy(
       and will recursively copy everything in directories.
     - A Mapping of the old entities to the new entities will be created and all the wikis of each entity
       will also be copied over and links to synapse Ids will be updated.
+    - A copied file is a new entity that points to the same stored data as the original.
+      The data isn't copied into the destination's storage location. To change where data
+      is stored, migrate it instead. See
+      [Move, copy, or migrate files][move-copy-migrate].
 
     Arguments:
         syn: A Synapse object with user's login, e.g. syn = synapseclient.login()

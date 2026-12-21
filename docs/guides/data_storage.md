@@ -120,6 +120,8 @@ There are circumstances where it can be useful to move the files underlying Syna
 
 The Synapse client has utilities for migrating entities to a new storage location without having to download the content locally and re-uploading it which can be slow, and may alter the meta data associated with the entities in undesirable ways.
 
+Moving or copying a file doesn't change where its data is stored. To choose between moving, copying, and migrating, see [Move, copy, or migrate files](./move_copy_migrate.md).
+
 During the migration it is recommended that uploads and downloads are blocked to prevent possible conflicts or race conditions. This can be done by setting permissions to `Can view` for the project or folder being migrated. After the migration is complete set the permissions back to their original values.
 
 Expected time to migrate data is around 13 minutes per 100Gb as of 11/21/2023.
