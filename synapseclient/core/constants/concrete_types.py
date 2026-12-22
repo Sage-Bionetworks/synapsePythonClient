@@ -206,3 +206,9 @@ ROW_ID_FILTER = "org.sagebionetworks.repo.model.grid.query.RowIdFilter"
 UPLOAD_TO_TABLE_PREVIEW_REQUEST = (
     "org.sagebionetworks.repo.model.table.UploadToTablePreviewRequest"
 )
+
+# Realm identity provider types
+SYNAPSE_IDENTITY_PROVIDER = (
+    "org.sagebionetworks.repo.model.auth.SynapseIdentityProvider"
+)
+OAUTH_IDENTITY_PROVIDER = "org.sagebionetworks.repo.model.auth.OAuthIdentityProvider"
