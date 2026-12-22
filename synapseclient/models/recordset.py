@@ -34,6 +34,11 @@ from synapseclient.models.services.storable_entity import store_entity
 from synapseclient.models.services.storable_entity_components import (
     store_entity_components,
 )
+from synapseclient.models.services.storage_location_check import (
+    get_data_storage_location_id,
+    is_moved,
+    warn_if_storage_location_differs,
+)
 
 if TYPE_CHECKING:
     from synapseclient.models import CsvTableDescriptor, FileHandle, Folder, Project
@@ -360,7 +365,11 @@ class RecordSetSynchronousProtocol(Protocol):
 
 @dataclass()
 @async_to_sync
-class RecordSet(RecordSetSynchronousProtocol, AccessControllable, BaseJSONSchema):
+class RecordSet(
+    RecordSetSynchronousProtocol,
+    AccessControllable,
+    BaseJSONSchema,
+):
     """
     A RecordSet entity captures record-based metadata as a special type of CSV.
     The record set content can be curated using the grid services.
@@ -1162,6 +1171,19 @@ class RecordSet(RecordSetSynchronousProtocol, AccessControllable, BaseJSONSchema
             self.path = client.cache.get(file_handle_id=self.data_file_handle_id)
 
         if self.has_changed:
+            # Warn if a move leaves the record set's data in a different storage
+            # location than its new parent
+            if is_moved(self, existing_file):
+                await warn_if_storage_location_differs(
+                    entity_type="record set",
+                    entity_id=self.id,
+                    current_storage_location_id=await get_data_storage_location_id(
+                        self, synapse_client=client
+                    ),
+                    destination_id=self.parent_id,
+                    synapse_client=client,
+                )
+
             entity = await store_entity(
                 resource=self, entity=self.to_synapse_request(), synapse_client=client
             )

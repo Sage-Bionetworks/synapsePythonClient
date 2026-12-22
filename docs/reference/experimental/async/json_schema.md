@@ -12,3 +12,4 @@
         - get_versions_async
         - get_body_async
         - from_uri
+        - parse_uri

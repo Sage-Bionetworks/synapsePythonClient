@@ -9,6 +9,43 @@ detailing some of the changes.
 the 4.x.x versions hidden behind optional feature flags or different import paths. Any
 breaking changes will not be included until v5.0.
 
+## 4.16.0
+
+## Highlights
+
+- If a large upload stops (for example, the network fails or the computer sleeps), you can run the same command again to resume it. A new page explains how resuming works.
+- Moving or copying files now logs a warning when the destination stores new uploads in a different storage location, because a move or copy leaves the data where it is. A new how-to guide explains when to move, copy, or migrate files.
+- Indexing a folder or project for migration no longer downloads every file in it.
+- When you attach to an existing grid session, the client now only attaches to a session with the same owner and authorization mode that you asked for.
+- `Team.invite()` can now return a `MembershipInvitation` object, and no longer fails when the team has open invitations sent by email.
+- Security fixes from dependency updates.
+
+## Features
+
+- [SYNPY-1947] Large uploads that stop can be resumed by running the command again. An upload that S3 has already cleaned up restarts on its own. Added an explanation page on resuming uploads by @BryanFauble in #1480
+- [SYNPY-1983] Moving or copying a file or folder logs a warning when the destination stores new uploads in a different storage location by @linglp in #1501
+- [SYNPY-1986] `UploadType` now accepts upload types that the client does not know. A `StorageLocation` with an unknown upload type logs a warning instead of raising `ValueError`. Added `UploadDestination` models by @linglp in #1503
+- Added a `raise_on_error` option to `Grid.synchronize()` that raises `SynapseError` when a sync reports errors by @rabdill in #1481
+- Added the `MembershipInvitation` model and a `return_entities` option to `Team.invite()`. The default still returns a dictionary and logs a warning that `MembershipInvitation` becomes the default in v5.0.0 by @linglp in #1485
+- Added `JSONSchema.parse_uri()`, which returns the organization name, schema name, and version from a schema URI. `JSONSchema.from_uri()` now raises `ValueError` for a URI with an invalid version by @andrewelamb in #1494
+
+## Bug Fixes
+
+- [SYNPY-1939] Fixed `Team.invite(user=...)` raising `TypeError` when the team has open invitations sent by email by @linglp in #1484
+- [SYNPY-1927] `Grid.create()` with `attach_to_previous_session=True` only attaches to a session with a matching owner and authorization mode, and copies those values from the session by @andrewelamb in #1486
+- [SYNPY-1990] Indexing a folder or project for migration no longer downloads every file in it by @thomasyu888 in #1502
+
+## Documentation
+
+- [SYNPY-1982] Added a how-to guide on moving, copying, and migrating files by @thomasyu888 in #1500
+- [SYNPY-1957] Corrected the documented credential order: the config file is checked before `SYNAPSE_AUTH_TOKEN` by @thomasyu888 in #1488
+- [SYNPY-1956] Documented that default principal IDs depend on the realm by @thomasyu888 in #1487
+- [SYNPY-1900] Clarified the `attach_wiki` parameter of `create_file_based_metadata_task` by @thomasyu888 in #1489
+
+## Tech Debt
+
+- [SYNPY-1954] Fixed security vulnerabilities by updating packages by @andrewelamb in #1483
+
 
 ## 4.15.0
 

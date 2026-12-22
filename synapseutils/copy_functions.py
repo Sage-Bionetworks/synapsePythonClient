@@ -347,6 +347,10 @@ def copy(
       and will recursively copy everything in directories.
     - A Mapping of the old entities to the new entities will be created and all the wikis of each entity
       will also be copied over and links to synapse Ids will be updated.
+    - A copied file is a new entity that points to the same stored data as the original.
+      The data isn't copied into the destination's storage location. To change where data
+      is stored, migrate it instead. See
+      [Move, copy, or migrate files][move-copy-migrate].
 
     Arguments:
         syn: A Synapse object with user's login, e.g. syn = synapseclient.login()
@@ -435,6 +439,9 @@ def _copyRecursive(
     setProvenance = kwargs.get("setProvenance", "traceback")
     excludeTypes = kwargs.get("excludeTypes", [])
     updateExisting = kwargs.get("updateExisting", False)
+    # Only the call from copy() has no mapping yet. Recursive calls for children
+    # pass one in.
+    is_top_level = mapping is None
     if mapping is None:
         mapping = dict()
     # Check that passed in excludeTypes is file, table, and link
@@ -470,6 +477,29 @@ def _copyRecursive(
             "{} not copied - this file has access restrictions".format(ent.id)
         )
         return mapping
+
+    # A copy points to the same stored data as the original, so warn if the
+    # destination uses a different storage location. Check once, for the entity
+    # passed to copy(), and only after the checks above, so that a copy that fails
+    # or is skipped doesn't warn.
+    if is_top_level:
+        # Imported lazily to avoid a circular import with synapseclient.models
+        from synapseclient.core.async_utils import wrap_async_to_sync
+        from synapseclient.models.services.storage_location_check import (
+            warn_if_destination_storage_location_differs,
+        )
+
+        wrap_async_to_sync(
+            warn_if_destination_storage_location_differs(
+                entity_id=ent.id,
+                destination_id=destinationId,
+                operation="copy",
+                version_number=version,
+                exclude_types=excludeTypes,
+                synapse_client=syn,
+            )
+        )
+
     copiedId = None
 
     if isinstance(ent, Project):

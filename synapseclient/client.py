@@ -951,14 +951,22 @@ class Synapse(object):
         - authToken
         - Profile-based authentication (from .synapseConfig)
 
-        If no login arguments are provided or only username is provided, login() will attempt to log in using
-         information from these sources (in order of preference):
+        login() checks these sources in order and uses the first one that gives a token:
 
-        1. .synapseConfig file (supports multiple profiles)(in user home folder unless configured otherwise)
-        2. User defined arguments during a CLI session
-        3. User's Personal Access Token (aka: Synapse Auth Token)
-            from the environment variable: SYNAPSE_AUTH_TOKEN
-        4. Retrieves user's authentication token from AWS SSM Parameter store (if configured)
+        1. The `authToken` argument (or `-p`/`--password` on the command line)
+        2. The `authtoken` in the selected profile of the `.synapseConfig` file (in the
+            user home folder unless configured otherwise). The profile is the `profile`
+            argument, or `--profile`/`SYNAPSE_PROFILE` on the command line.
+            `SYNAPSE_PROFILE` is used in Python only if you pass `profile=None`. The
+            deprecated `[authentication]` section is used if there is no `[default]`
+            section or it is empty.
+        3. The `SYNAPSE_AUTH_TOKEN` environment variable (a Personal Access Token,
+            aka: Synapse Auth Token)
+        4. AWS SSM Parameter Store, using the parameter named by the
+            `SYNAPSE_TOKEN_AWS_SSM_PARAMETER_NAME` environment variable (if configured)
+
+        To use `SYNAPSE_AUTH_TOKEN` when the config file also has a token, remove that
+        token or pass it with `authToken`.
 
         Arguments:
             email (str): Synapse user name (or an email address associated with a Synapse account)
@@ -1966,6 +1974,15 @@ class Synapse(object):
 
         Move a Synapse entity to a new container.
 
+        Moving changes only the entity's parent. It doesn't change where the entity's
+        data is stored: the data stays in its current storage location, even if the
+        new parent uploads to a different one. If the new parent uses a different
+        storage location than the entity, a warning is logged. For a file or record
+        set, this compares where its data is stored; for a folder, the storage
+        location the folder uploads to. To change where data is stored, migrate it,
+        or download and re-upload it. See "Move, copy, or migrate files" in the
+        Python client docs.
+
         Arguments:
             entity:     A Synapse ID, a Synapse Entity object, or a local file that is stored in Synapse
             new_parent: The new parent container (Folder or Project) to which the entity should be moved.
@@ -2048,7 +2065,20 @@ class Synapse(object):
             ```
         """
 
+        # Imported lazily to avoid a circular import with synapseclient.models
+        from synapseclient.models.services.storage_location_check import (
+            warn_if_destination_storage_location_differs,
+        )
+
         entity = self.get(entity, downloadFile=False)
+        wrap_async_to_sync(
+            warn_if_destination_storage_location_differs(
+                entity_id=entity.id,
+                destination_id=id_of(new_parent),
+                operation="move",
+                synapse_client=self,
+            )
+        )
         entity.parentId = id_of(new_parent)
         entity = self.store(entity, forceVersion=False)
         trace.get_current_span().set_attributes(
@@ -4540,8 +4570,13 @@ class Synapse(object):
 
         Arguments:
             entity: An Entity or Synapse ID to modify
-            principalId: Identifier of a user or group. '273948' is for all registered Synapse users
-                            and '273949' is for public access. None implies public access.
+            principalId: Identifier of a user or group. In the default realm, '273948' is for all
+                            registered Synapse users and '273949' is for public access. A Synapse
+                            realm is a separate sign-in space inside Synapse, with its own identity
+                            provider and fully separate user accounts that can only share with
+                            others in the same realm. These IDs depend on the realm; call
+                            `restGET("/realm/principals")` to look up the values for your realm.
+                            None implies public access.
             accessType: Type of permission to be granted. One or more of CREATE, READ, DOWNLOAD, UPDATE,
                             DELETE, CHANGE_PERMISSIONS
             modify_benefactor: Set as True when modifying a benefactor's ACL. The term

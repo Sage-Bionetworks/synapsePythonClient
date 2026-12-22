@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Dict, List, Optional, Union
 from opentelemetry import trace
 
 from synapseclient import Synapse
-from synapseclient.api import get_from_entity_factory
+from synapseclient.api import get_from_entity_factory, get_upload_destination
 from synapseclient.core.async_utils import async_to_sync, otel_trace_method
 from synapseclient.core.constants.concrete_types import FOLDER_ENTITY
 from synapseclient.core.exceptions import SynapseError
@@ -25,6 +25,10 @@ from synapseclient.models.services.storable_entity import store_entity
 from synapseclient.models.services.storable_entity_components import (
     FailureStrategy,
     store_entity_components,
+)
+from synapseclient.models.services.storage_location_check import (
+    is_moved,
+    warn_if_storage_location_differs,
 )
 
 if TYPE_CHECKING:
@@ -242,7 +246,7 @@ class Folder(
         Converts a response from the REST API into this dataclass.
 
         Arguments:
-            synapse_file: The response from the REST API.
+            synapse_folder: The response from the REST API.
             set_annotations: Whether to set the annotations from the response.
 
         Returns:
@@ -305,6 +309,7 @@ class Folder(
                 "(name and (`parent_id` or parent with an id)) set."
             )
         self.parent_id = parent_id
+        existing_folder = None
 
         if (
             self.create_or_update
@@ -332,6 +337,22 @@ class Folder(
             }
         )
         if self.has_changed:
+            # Warn if a move leaves the folder in a different storage location than
+            # its new parent. is_moved compares self.parent_id, not parent_id: for an
+            # update given only an ID, the merge above fills self.parent_id from the
+            # existing folder.
+            if is_moved(self, existing_folder):
+                current = await get_upload_destination(
+                    entity_id=self.id, synapse_client=synapse_client
+                )
+                await warn_if_storage_location_differs(
+                    entity_type="folder",
+                    entity_id=self.id,
+                    current_storage_location_id=current.get("storageLocationId"),
+                    destination_id=self.parent_id,
+                    synapse_client=synapse_client,
+                )
+
             synapse_folder = {
                 "id": self.id,
                 "name": self.name,
@@ -448,6 +469,11 @@ class Folder(
         """
         Copy the folder to another Synapse location. This will recursively copy all
         Tables, Links, Files, and Folders within the folder.
+
+        A copy points to the same stored data as the original, so the data stays in its
+        current storage location. If `parent_id` uses a different storage location, a
+        warning is logged. To change where data is stored, migrate it, or download and
+        re-upload it. See [Move, copy, or migrate files][move-copy-migrate].
 
         Arguments:
             parent_id: Synapse ID of a folder/project that the copied entity is

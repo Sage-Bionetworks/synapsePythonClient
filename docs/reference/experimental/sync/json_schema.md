@@ -12,3 +12,4 @@
         - get_versions
         - get_body
         - from_uri
+        - parse_uri

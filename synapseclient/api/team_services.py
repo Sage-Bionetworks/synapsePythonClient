@@ -375,13 +375,18 @@ async def invite_to_team(
         user: Synapse username or profile id of user
         invitee_email: Email of user
         message: Additional message for the user getting invited to the team.
-        force: If an open invitation exists for the invitee, the old invite will be cancelled.
+        force: If the invitee already has an open invitation, True replaces it
+            with a new one and False sends nothing. When inviting by `user`,
+            existing members are never invited, but an earlier invitation sent to
+            that person's email is not detected, so a second invitation may be sent.
+            When inviting by `invitee_email`, membership is not checked.
+            Defaults to False.
         synapse_client: If not passed in and caching was not disabled by
                 `Synapse.allow_client_caching(False)` this will use the last created
                 instance from the Synapse class constructor.
 
     Returns:
-        MembershipInvitation or None if user is already a member
+        MembershipInvitation dictionary, or None if no invitation was sent
     """
     from synapseclient.models import UserProfile
 
@@ -418,10 +423,12 @@ async def invite_to_team(
         open_invites_to_user = [
             invitation
             for invitation in open_invitations
-            if int(invitation.get("inviteeId")) == invitee_id
+            if invitation.get("inviteeId") == str(invitee_id)
         ]
+        identifier = user_profile.username
     else:
         invitee_id = None
+        identifier = invitee_email
         open_invites_to_user = [
             invitation
             for invitation in open_invitations
@@ -449,10 +456,10 @@ async def invite_to_team(
         client = Synapse.get_client(synapse_client=synapse_client)
 
         if is_member:
-            not_sent_reason = f"`{user_profile.username}` is already a member"
+            not_sent_reason = f"`{identifier}` is already a member"
         else:
             not_sent_reason = (
-                f"`{user_profile.username}` already has an open invitation "
+                f"`{identifier}` already has an open invitation "
                 "Set `force=True` to send new invite."
             )
 

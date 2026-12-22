@@ -34,4 +34,4 @@ if migrate_result is not None:
     print(f"Migrated counts by status: {migrate_result.counts_by_status}")
 else:
     print("Migration was aborted (confirmation declined).")
-# --8<-- [end:migrate_indexed_files]
+# --8<-- [end:index_and_migrate_files]

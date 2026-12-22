@@ -268,6 +268,11 @@ class FileSynchronousProtocol(Protocol):
         Copy the file to another Synapse location. Defaults to the latest version of the
         file, or the version_number specified in the instance.
 
+        A copy points to the same stored data as the original, so the data stays in its
+        current storage location. If `parent_id` uses a different storage location, a
+        warning is logged. To change where data is stored, migrate it, or download and
+        re-upload it. See [Move, copy, or migrate files][move-copy-migrate].
+
         Arguments:
             parent_id: Synapse ID of a folder/project that the copied entity is being
                 copied to
