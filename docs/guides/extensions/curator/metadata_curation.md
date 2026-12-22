@@ -127,10 +127,42 @@ print(f"Created CurationTask: {task.task_id}")
 
 **What this creates:**
 
-- An EntityView that displays all files in the folder
+- An EntityView that displays all files in the folder (and in each folder in `scope_ids`, refer to [Covering files in several folders](#covering-files-in-several-folders))
 - A CurationTask for guided metadata entry
 - Automatic schema binding to the folder for validation
 - Optional wiki attached to the folder
+
+### Covering files in several folders
+
+If the files for one task are in more than one folder, give the other folders in `scope_ids`. The EntityView shows the files of the primary folder (`folder_id`) and of each folder in `scope_ids`.
+
+```python
+entity_view, task = create_file_based_metadata_task(
+    synapse_client=syn,
+    folder_id="syn987654321",                     # Primary folder
+    scope_ids=["syn987654322", "syn987654323"],   # More folders in the view scope
+    curation_task_name="FileMetadata_Curation",
+    instructions="Annotate each file with metadata according to the schema requirements.",
+    schema_uri=schema_uri,                        # Bound to the primary folder and to each folder in scope_ids
+    return_entities=True,
+)
+```
+
+The rules:
+
+- Each entry in `scope_ids` must be a Folder. A Project or a File raises a `ValueError`. `folder_id` can still be a Folder or a Project.
+- A folder in the scope must not be inside another folder in the scope (`folder_id` or `scope_ids`). A nested folder raises a `ValueError`. If `folder_id` is a Project, a folder in that Project cannot be in `scope_ids`, because the Project scope already includes it.
+- `scope_ids` must be a list or a tuple. A single `str` raises a `TypeError`. Duplicate entries and `folder_id` are removed, with a warning.
+- If you give `schema_uri`, the schema is bound to each folder in `scope_ids`. You must have UPDATE permission on each of these folders, or a `SynapseAuthorizationError` is raised. If a folder in `scope_ids` has a different schema bound directly to it, the new schema replaces it and a warning lists each of these folders. A schema that a folder inherits from a parent is not replaced.
+- If you omit `schema_uri`, each folder in `scope_ids` must have the same effective JSON Schema version (bound or inherited) as the primary folder. A folder with a different version, or with no schema, raises a `ValueError`.
+- The EntityView and the wiki are in the primary folder. The columns come from the schema of the primary folder.
+- The CurationTask shows only in the project of the primary folder.
+- All uploads from the grid go to the primary folder.
+
+All validation occurs before a change is made in Synapse. If a later step fails, there is no rollback: schema bindings, the EntityView, and the CurationTask can stay in Synapse. If the schema cannot be bound to a folder in `scope_ids`, the error message names the folders that are bound, the folders that are not bound, and the EntityView that was created, so that you can remove them. For a failure in a different step, the error message does not give this list.
+
+!!! warning "Permissions on the folders"
+    A user who edits the grid needs READ on the primary folder and UPDATE on each folder in the scope. If a folder in `scope_ids` does not give the same access as the primary folder, a warning is logged. It lists the principals that cannot save rows, and the principals that cannot open the grid. The task is created anyway.
 
 ### Controlling the order of the columns
 
