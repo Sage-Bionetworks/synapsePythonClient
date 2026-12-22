@@ -1,16 +1,7 @@
-# UploadDestinationMixin
+[](){ #upload-destination-reference }
+# UploadDestination
 
-::: synapseclient.models.mixins.UploadDestinationMixin
-
----
-
-::: synapseclient.models.protocols.upload_destination_protocol.UploadDestinationSynchronousProtocol
-
----
-
-## Upload destination models
-
-`get_upload_destination` returns one of these models.
+## API Reference
 
 ::: synapseclient.models.UploadDestination
 

@@ -29,11 +29,7 @@ from synapseclient.core.utils import (
     merge_dataclass_entities,
 )
 from synapseclient.models import Activity, Annotations
-from synapseclient.models.mixins import (
-    AccessControllable,
-    BaseJSONSchema,
-    UploadDestinationMixin,
-)
+from synapseclient.models.mixins import AccessControllable, BaseJSONSchema
 from synapseclient.models.protocols.file_protocol import FileSynchronousProtocol
 from synapseclient.models.services.search import get_id
 from synapseclient.models.services.storable_entity import store_entity
@@ -209,7 +205,6 @@ class File(
     FileSynchronousProtocol,
     AccessControllable,
     BaseJSONSchema,
-    UploadDestinationMixin,
 ):
     """A file within Synapse.
 

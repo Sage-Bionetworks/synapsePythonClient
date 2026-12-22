@@ -20,15 +20,12 @@ except ImportError:
 from synapseclient import Synapse
 from synapseclient.core import utils as syn_utils
 from synapseclient.models import (
-    ExternalS3UploadDestination,
     File,
     Folder,
     Project,
     RecordSet,
-    S3UploadDestination,
     StorageLocation,
     StorageLocationType,
-    UploadType,
 )
 
 # External S3 bucket for integration tests
@@ -104,76 +101,6 @@ class TestSynapseS3StorageLocation:
         stored2 = await storage2.store_async(synapse_client=self.syn)
 
         assert stored1.storage_location_id == stored2.storage_location_id
-
-
-class TestGetUploadDestination:
-    """Integration tests for get_upload_destination_async."""
-
-    async def test_returns_inherited_upload_destination(
-        self,
-        syn: Synapse,
-        project_model: Project,
-        schedule_for_cleanup,
-    ) -> None:
-        # GIVEN a file in a folder in the project's default storage
-        default_folder = await Folder(
-            name=f"default_storage_{uuid.uuid4()}", parent_id=project_model.id
-        ).store_async(synapse_client=syn)
-        schedule_for_cleanup(default_folder.id)
-        default_file_path = syn_utils.make_bogus_uuid_file()
-        schedule_for_cleanup(default_file_path)
-        default_file = await File(
-            path=default_file_path, parent_id=default_folder.id
-        ).store_async(synapse_client=syn)
-
-        # AND a folder that uses a new storage location, with a file in it, and a
-        # record set in its subfolder
-        storage_location = await StorageLocation(
-            storage_type=StorageLocationType.SYNAPSE_S3,
-            description=f"Upload destination test {uuid.uuid4()}",
-        ).store_async(synapse_client=syn)
-        folder = await Folder(
-            name=f"other_storage_{uuid.uuid4()}", parent_id=project_model.id
-        ).store_async(synapse_client=syn)
-        schedule_for_cleanup(folder.id)
-        await folder.set_storage_location_async(
-            storage_location_id=storage_location.storage_location_id,
-            synapse_client=syn,
-        )
-        file_path = syn_utils.make_bogus_uuid_file()
-        schedule_for_cleanup(file_path)
-        file = await File(path=file_path, parent_id=folder.id).store_async(
-            synapse_client=syn
-        )
-        subfolder = await Folder(
-            name=f"subfolder_{uuid.uuid4()}", parent_id=folder.id
-        ).store_async(synapse_client=syn)
-        record_set_path = syn_utils.make_bogus_uuid_file()
-        schedule_for_cleanup(record_set_path)
-        record_set = await RecordSet(
-            name=f"record_set_{uuid.uuid4()}",
-            path=record_set_path,
-            parent_id=subfolder.id,
-            upsert_keys=["id"],
-        ).store_async(synapse_client=syn)
-
-        # WHEN I get the upload destination of each
-        # THEN the file in the default folder gets the default Synapse storage
-        destination = await default_file.get_upload_destination_async(
-            synapse_client=syn
-        )
-        assert isinstance(destination, S3UploadDestination)
-        assert destination.storage_location_id == 1
-        assert destination.upload_type is UploadType.S3
-
-        # AND the file and the record set get the folder's new storage location,
-        # which the subfolder inherits
-        for entity in (file, record_set):
-            destination = await entity.get_upload_destination_async(synapse_client=syn)
-            assert isinstance(destination, S3UploadDestination)
-            assert (
-                destination.storage_location_id == storage_location.storage_location_id
-            )
 
 
 def _storage_warnings(mocked_warning: MagicMock) -> list[str]:
@@ -441,17 +368,6 @@ class TestExternalS3StorageLocation:
             file = await File(id=file.id).get_async(synapse_client=self.syn)
             with open(file.path, "r", encoding="utf-8") as f:
                 assert f.read() == file_contents
-
-            # AND the file's upload destination is the external bucket
-            destination = await file.get_upload_destination_async(
-                synapse_client=self.syn
-            )
-            assert isinstance(destination, ExternalS3UploadDestination)
-            assert (
-                destination.storage_location_id == stored_location.storage_location_id
-            )
-            assert destination.bucket == EXTERNAL_S3_BUCKET
-            assert destination.base_key == base_key
         finally:
             self._cleanup_prefix(base_key)
 

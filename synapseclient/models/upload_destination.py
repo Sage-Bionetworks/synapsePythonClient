@@ -80,8 +80,7 @@ class UploadDestination(EnumCoercionMixin):
 
     Represents
     <https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/file/UploadDestination.html>.
-    `get_upload_destination` on a File or RecordSet returns the subclass that
-    matches the destination's type:
+    Each type of upload destination has its own subclass:
 
     - [S3UploadDestination][synapseclient.models.S3UploadDestination]
     - [ExternalS3UploadDestination][synapseclient.models.ExternalS3UploadDestination]
@@ -89,7 +88,7 @@ class UploadDestination(EnumCoercionMixin):
     - [ExternalUploadDestination][synapseclient.models.ExternalUploadDestination]
     - [ExternalObjectStoreUploadDestination][synapseclient.models.ExternalObjectStoreUploadDestination]
 
-    A destination of a type this client doesn't know is returned as an
+    A destination of a type this client doesn't know is represented as an
     `UploadDestination`, with only these common attributes.
 
     Attributes:
@@ -103,22 +102,6 @@ class UploadDestination(EnumCoercionMixin):
             uploaded.
         project_storage_location_usage: Represent the current size and limits for a
             single project storage location.
-
-    Example: Check where a file's folder uploads to
-        &nbsp;
-        Print the storage location ID, and the bucket when the destination is an
-        external S3 bucket.
-        ```python
-        import synapseclient
-        from synapseclient.models import ExternalS3UploadDestination, File
-
-        syn = synapseclient.login()
-
-        destination = File(id="syn123", download_file=False).get_upload_destination()
-        print(destination.storage_location_id)
-        if isinstance(destination, ExternalS3UploadDestination):
-            print(destination.bucket)
-        ```
     """
 
     _ENUM_FIELDS = {"upload_type": UploadType}

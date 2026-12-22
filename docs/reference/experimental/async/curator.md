@@ -31,7 +31,6 @@
             - delete_async
             - get_detailed_validation_results_async
             - get_acl_async
-            - get_upload_destination_async
             - get_permissions_async
             - set_permissions_async
             - delete_permissions_async

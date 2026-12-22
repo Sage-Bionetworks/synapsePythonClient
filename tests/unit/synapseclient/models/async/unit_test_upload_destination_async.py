@@ -1,11 +1,9 @@
-"""Unit tests for UploadDestinationMixin.get_upload_destination_async and the
-UploadDestination models it returns."""
+"""Unit tests for the UploadDestination models and UploadType."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
-from synapseclient import Synapse
 from synapseclient.core.constants.concrete_types import (
     EXTERNAL_GCP_UPLOAD_DESTINATION,
     EXTERNAL_OBJECT_STORE_UPLOAD_DESTINATION,
@@ -18,11 +16,7 @@ from synapseclient.models import (
     ExternalObjectStoreUploadDestination,
     ExternalS3UploadDestination,
     ExternalUploadDestination,
-    File,
-    Folder,
-    Project,
     ProjectStorageLocationUsage,
-    RecordSet,
     S3UploadDestination,
     StorageLocation,
     UploadDestination,
@@ -30,64 +24,16 @@ from synapseclient.models import (
 )
 from synapseclient.models.upload_destination import _upload_destination_from_dict
 
-SYN_123 = "syn123"
-PATCH_TARGET = "synapseclient.models.mixins.upload_destination.get_upload_destination"
 UPLOAD_DESTINATION = {
     "concreteType": SYNAPSE_S3_UPLOAD_DESTINATION,
     "storageLocationId": 12345,
     "uploadType": "S3",
 }
-ENTITY_CLASSES = [File, RecordSet]
 COMMON_FIELDS = {
     "storageLocationId": 12345,
     "banner": "Uploading to the lab bucket",
     "destinationProjectId": "syn999",
 }
-
-
-class TestGetUploadDestination:
-    """Tests for get_upload_destination_async on every entity that has it."""
-
-    @pytest.fixture(autouse=True, scope="function")
-    def init_syn(self, syn: Synapse) -> None:
-        self.syn = syn
-
-    @pytest.mark.parametrize("entity_class", ENTITY_CLASSES)
-    async def test_returns_upload_destination_model(self, entity_class) -> None:
-        # GIVEN an entity with an id
-        entity = entity_class(id=SYN_123)
-
-        # WHEN I get its upload destination
-        with patch(
-            PATCH_TARGET, new_callable=AsyncMock, return_value=UPLOAD_DESTINATION
-        ) as mocked_get:
-            result = await entity.get_upload_destination_async(synapse_client=self.syn)
-
-        # THEN the REST response is returned as the matching model
-        assert isinstance(result, S3UploadDestination)
-        assert result.storage_location_id == 12345
-        assert result.upload_type is UploadType.S3
-        mocked_get.assert_awaited_once_with(entity_id=SYN_123, synapse_client=self.syn)
-
-    @pytest.mark.parametrize("entity_class", ENTITY_CLASSES)
-    async def test_raises_when_no_id(self, entity_class) -> None:
-        # GIVEN an entity without an id
-        entity = entity_class()
-
-        # WHEN I get its upload destination
-        with patch(PATCH_TARGET, new_callable=AsyncMock) as mocked_get:
-            # THEN a ValueError is raised before any API call
-            with pytest.raises(ValueError, match="The entity must have an id set."):
-                await entity.get_upload_destination_async(synapse_client=self.syn)
-
-        mocked_get.assert_not_awaited()
-
-    @pytest.mark.parametrize("entity_class", [Folder, Project])
-    async def test_not_on_folder_or_project(self, entity_class) -> None:
-        # THEN folders and projects have neither the async method nor its sync
-        # counterpart
-        assert not hasattr(entity_class, "get_upload_destination_async")
-        assert not hasattr(entity_class, "get_upload_destination")
 
 
 class TestUploadDestinationFromDict:
