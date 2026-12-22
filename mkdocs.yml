@@ -102,6 +102,7 @@ nav:
       - Wiki: reference/experimental/sync/wiki.md
       - FormGroup and Form: reference/experimental/sync/form.md
       - StorageLocation: reference/experimental/sync/storage_location.md
+      - UploadDestination: reference/experimental/upload_destination.md
       - Download List: reference/experimental/sync/download_list.md
       - Extensions:
           - Curator: reference/extensions/curator.md
@@ -145,7 +146,6 @@ nav:
           - FormData: reference/experimental/mixins/form_data.md
           - FormGroup: reference/experimental/mixins/form_group.md
           - StorageLocationConfigurable: reference/experimental/mixins/storage_location.md
-          - UploadDestinationMixin: reference/experimental/mixins/upload_destination.md
       - Exceptions: reference/exceptions.md
       - Permissions: reference/permissions.md
       - Core: reference/core.md
