@@ -34,9 +34,11 @@ MY_OTHER_FILE_ID = "syn7654321"
 my_file = File(id=MY_FILE_ID, download_file=False).get()
 file_storage_location_id = my_file.file_handle.storage_location_id
 
-# Where does the destination store new uploads?
-upload_destination = shared_project.get_upload_destination()
-destination_storage_location_id = upload_destination["storageLocationId"]
+# Where does the destination store new uploads? New uploads go to the first
+# storage location in the project's upload setting. A project without one uses
+# the default Synapse storage, storage location 1.
+upload_setting = shared_project.get_project_setting()
+destination_storage_location_id = upload_setting.locations[0] if upload_setting else 1
 
 print(f"File data is in storage location {file_storage_location_id}")
 print(f"Destination uploads to storage location {destination_storage_location_id}")

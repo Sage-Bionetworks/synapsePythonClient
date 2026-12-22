@@ -1,7 +1,6 @@
 """StorageLocation model for managing storage location settings in Synapse."""
 
 from dataclasses import dataclass, field
-from enum import Enum
 from typing import Any, Dict, Optional
 
 from synapseclient import Synapse
@@ -10,7 +9,10 @@ from synapseclient.api.storage_location_services import (
     get_storage_location_setting,
 )
 from synapseclient.core.async_utils import async_to_sync, otel_trace_method
-from synapseclient.models.mixins.enum_coercion import EnumCoercionMixin
+from synapseclient.models.mixins.enum_coercion import (
+    EnumCoercionMixin,
+    ForwardCompatibleStrEnum,
+)
 from synapseclient.models.protocols.storage_location_protocol import (
     StorageLocationSynchronousProtocol,
 )
@@ -54,15 +56,22 @@ StorageLocationType.EXTERNAL_OBJECT_STORE = StorageLocationType(
 StorageLocationType.PROXY = StorageLocationType("PROXY", "ProxyStorageLocationSettings")
 
 
-class UploadType(str, Enum):
-    """Enumeration of upload types for storage locations.
+class UploadType(ForwardCompatibleStrEnum):
+    """The enumeration of possible upload types.
+
+    Represents
+    <https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/file/UploadType.html>.
+    An upload type that Synapse returns but this client doesn't list is kept as a
+    new member instead of raising an error.
 
     Attributes:
-        S3: Amazon S3 compatible upload.
-        GOOGLE_CLOUD_STORAGE: Google Cloud Storage upload.
-        SFTP: SFTP upload.
-        HTTPS: HTTPS upload (typically used with proxy storage).
-        NONE: No upload type specified.
+        S3: An upload to an Amazon Web Services S3 bucket.
+        GOOGLE_CLOUD_STORAGE: An upload to a Google Cloud Platform storage bucket.
+            The REST value is `GOOGLECLOUDSTORAGE`.
+        SFTP: An upload using the Secure File Transfer Protocol (SFTP).
+        HTTPS: An upload using the HTTPS protocol.
+        PROXYLOCAL: An upload using a local proxy service.
+        NONE: No upload type, for when the upload type is unknown or unspecified.
     """
 
     S3 = "S3"

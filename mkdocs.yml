@@ -145,7 +145,6 @@ nav:
           - FormData: reference/experimental/mixins/form_data.md
           - FormGroup: reference/experimental/mixins/form_group.md
           - StorageLocationConfigurable: reference/experimental/mixins/storage_location.md
-          - UploadDestinationMixin: reference/experimental/mixins/upload_destination.md
       - Exceptions: reference/exceptions.md
       - Permissions: reference/permissions.md
       - Core: reference/core.md

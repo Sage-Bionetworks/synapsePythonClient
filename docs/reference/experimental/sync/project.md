@@ -40,7 +40,6 @@
         - get_invalid_validation
         - set_storage_location
         - get_project_setting
-        - get_upload_destination
         - delete_project_setting
         - get_sts_storage_token
         - index_files_for_migration

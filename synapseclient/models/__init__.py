@@ -120,6 +120,15 @@ from synapseclient.models.team import (
     TeamMember,
     TeamMembershipStatus,
 )
+from synapseclient.models.upload_destination import (
+    ExternalGoogleCloudUploadDestination,
+    ExternalObjectStoreUploadDestination,
+    ExternalS3UploadDestination,
+    ExternalUploadDestination,
+    ProjectStorageLocationUsage,
+    S3UploadDestination,
+    UploadDestination,
+)
 from synapseclient.models.user import UserGroupHeader, UserPreference, UserProfile
 from synapseclient.models.virtualtable import VirtualTable
 from synapseclient.models.wiki import (
@@ -250,6 +259,14 @@ __all__ = [
     "StorageLocation",
     "StorageLocationType",
     "UploadType",
+    # Upload Destination models
+    "UploadDestination",
+    "S3UploadDestination",
+    "ExternalS3UploadDestination",
+    "ExternalGoogleCloudUploadDestination",
+    "ExternalUploadDestination",
+    "ExternalObjectStoreUploadDestination",
+    "ProjectStorageLocationUsage",
     # Project Setting models
     "ProjectSetting",
     # SearchIndex / Search Management models

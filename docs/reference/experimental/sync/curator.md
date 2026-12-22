@@ -31,7 +31,6 @@
             - delete
             - get_detailed_validation_results
             - get_acl
-            - get_upload_destination
             - get_permissions
             - set_permissions
             - delete_permissions

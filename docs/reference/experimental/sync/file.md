@@ -26,7 +26,6 @@
         - change_metadata
         - get_permissions
         - get_acl
-        - get_upload_destination
         - list_acl
         - set_permissions
         - delete_permissions
