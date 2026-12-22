@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Dict, List, Optional, Union
 from opentelemetry import trace
 
 from synapseclient import Synapse
-from synapseclient.api import get_from_entity_factory
+from synapseclient.api import get_from_entity_factory, get_upload_destination
 from synapseclient.core.async_utils import async_to_sync, otel_trace_method
 from synapseclient.core.constants.concrete_types import FOLDER_ENTITY
 from synapseclient.core.exceptions import SynapseError
@@ -18,7 +18,6 @@ from synapseclient.models.mixins import (
     ContainerEntityJSONSchema,
     ProjectSettingsMixin,
     StorableContainer,
-    UploadDestinationMixin,
 )
 from synapseclient.models.protocols.folder_protocol import FolderSynchronousProtocol
 from synapseclient.models.services.search import get_id
@@ -54,7 +53,6 @@ class Folder(
     StorableContainer,
     ContainerEntityJSONSchema,
     ProjectSettingsMixin,
-    UploadDestinationMixin,
 ):
     """Folder is a hierarchical container for organizing data in Synapse.
 
@@ -344,13 +342,13 @@ class Folder(
             # update given only an ID, the merge above fills self.parent_id from the
             # existing folder.
             if is_moved(self, existing_folder):
-                current = await self.get_upload_destination_async(
-                    synapse_client=synapse_client
+                current = await get_upload_destination(
+                    entity_id=self.id, synapse_client=synapse_client
                 )
                 await warn_if_storage_location_differs(
                     entity_type="folder",
                     entity_id=self.id,
-                    current_storage_location_id=current.storage_location_id,
+                    current_storage_location_id=current.get("storageLocationId"),
                     destination_id=self.parent_id,
                     synapse_client=synapse_client,
                 )

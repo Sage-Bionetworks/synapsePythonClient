@@ -34,13 +34,11 @@ class UploadDestinationMixin(UploadDestinationSynchronousProtocol):
 
         Synapse resolves the storage location that the entity inherits from its
         parents, and falls back to the default Synapse storage (storage location
-        ID `1`) when none of them set one. This differs from
-        `get_project_setting_async` on a Folder or Project, which only returns a
-        setting set directly on that entity.
+        ID `1`) when none of them set one.
 
-        For a File or RecordSet, this is the upload destination of the place the
-        entity is in, not where the entity's existing data is stored. The existing
-        data's storage location is `file_handle.storage_location_id`.
+        This is the upload destination of the folder or project the entity is in,
+        not where the entity's existing data is stored. The existing data's storage
+        location is `file_handle.storage_location_id`.
 
         Arguments:
             synapse_client: If not passed in and caching was not disabled by
@@ -57,21 +55,44 @@ class UploadDestinationMixin(UploadDestinationSynchronousProtocol):
         Raises:
             ValueError: If the entity does not have an id set.
 
-        Example: Get the storage location that a folder uploads to
+        Example: Compare a file's storage location with its upload destination
             &nbsp;
-            Print the ID of the storage location that new files in a folder go to.
+            Print where a file's data is stored, and where a new upload to the
+            file's folder would be stored.
             ```python
             import asyncio
 
             import synapseclient
-            from synapseclient.models import Folder
+            from synapseclient.models import File
 
             syn = synapseclient.login()
 
 
             async def main():
-                folder = Folder(id="syn123")
-                destination = await folder.get_upload_destination_async()
+                file = await File(id="syn123", download_file=False).get_async()
+                destination = await file.get_upload_destination_async()
+                print(file.file_handle.storage_location_id)
+                print(destination.storage_location_id)
+
+
+            asyncio.run(main())
+            ```
+
+        Example: Get the upload destination of a record set
+            &nbsp;
+            Print where a new upload to the record set's folder would be stored.
+            ```python
+            import asyncio
+
+            import synapseclient
+            from synapseclient.models import RecordSet
+
+            syn = synapseclient.login()
+
+
+            async def main():
+                record_set = RecordSet(id="syn456")
+                destination = await record_set.get_upload_destination_async()
                 print(destination.storage_location_id)
 
 

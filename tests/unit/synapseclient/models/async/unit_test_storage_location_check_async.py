@@ -18,17 +18,7 @@ from synapseclient.core.exceptions import (
     SynapseAuthorizationError,
     SynapseFileNotFoundError,
 )
-from synapseclient.models import (
-    File,
-    FileHandle,
-    Folder,
-    Link,
-    Project,
-    RecordSet,
-    S3UploadDestination,
-    UploadType,
-)
-from synapseclient.models.mixins import UploadDestinationMixin
+from synapseclient.models import File, FileHandle, Folder, Link, Project, RecordSet
 from synapseclient.models.services.storage_location_check import (
     get_data_storage_location_id,
     is_moved,
@@ -44,18 +34,12 @@ FOLDER_NAME = "example_folder"
 CHECK_PATCH = (
     "synapseclient.models.services.storage_location_check.get_upload_destination"
 )
+FOLDER_LOOKUP_PATCH = "synapseclient.models.folder.get_upload_destination"
 
 
 def _destination(storage_location_id: int) -> dict[str, int | str]:
     """An UploadDestination REST response, as the api layer returns it."""
     return {"storageLocationId": storage_location_id, "uploadType": "S3"}
-
-
-def _destination_model(storage_location_id: int) -> S3UploadDestination:
-    """An upload destination model, as get_upload_destination_async returns it."""
-    return S3UploadDestination(
-        storage_location_id=storage_location_id, upload_type=UploadType.S3
-    )
 
 
 def _storage_warnings(logger: MagicMock) -> list[str]:
@@ -244,11 +228,10 @@ class TestFolderMoveStorageLocationCheck:
 
         # WHEN I store it
         with (
-            patch.object(
-                Folder,
-                "get_upload_destination_async",
+            patch(
+                FOLDER_LOOKUP_PATCH,
                 new_callable=AsyncMock,
-                return_value=_destination_model(current_id),
+                return_value=_destination(current_id),
             ),
             patch(
                 CHECK_PATCH,
@@ -284,9 +267,7 @@ class TestFolderMoveStorageLocationCheck:
 
         # WHEN I store it
         with (
-            patch.object(
-                Folder, "get_upload_destination_async", new_callable=AsyncMock
-            ) as mocked_current,
+            patch(FOLDER_LOOKUP_PATCH, new_callable=AsyncMock) as mocked_current,
             patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_destination,
             patch(
                 "synapseclient.models.folder.store_entity",
@@ -323,11 +304,10 @@ class TestFolderMoveStorageLocationCheck:
             patch.object(
                 Folder, "get_async", new_callable=AsyncMock, return_value=existing
             ),
-            patch.object(
-                Folder,
-                "get_upload_destination_async",
+            patch(
+                FOLDER_LOOKUP_PATCH,
                 new_callable=AsyncMock,
-                return_value=_destination_model(1),
+                return_value=_destination(1),
             ),
             patch(
                 CHECK_PATCH,
@@ -370,9 +350,7 @@ class TestFolderMoveStorageLocationCheck:
             patch.object(
                 Folder, "get_async", new_callable=AsyncMock, return_value=existing
             ),
-            patch.object(
-                Folder, "get_upload_destination_async", new_callable=AsyncMock
-            ) as mocked_current,
+            patch(FOLDER_LOOKUP_PATCH, new_callable=AsyncMock) as mocked_current,
             patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_destination,
             patch(
                 "synapseclient.models.folder.store_entity",
@@ -737,12 +715,11 @@ class TestWarnIfDestinationStorageLocationDiffers:
                 return_value=EntityHeader(id=SYN_123, type=concrete_type),
             ),
             patch.object(container_class, "get_async", get_async),
-            patch.object(
-                container_class,
-                "get_upload_destination_async",
+            patch(
+                CHECK_PATCH,
                 new_callable=AsyncMock,
-                return_value=_destination_model(12345),
-            ),
+                return_value=_destination(12345),
+            ) as mocked_lookup,
             patch(WARN_PATCH, new_callable=AsyncMock) as mocked_warn,
         ):
             # WHEN I check a copy of it
@@ -762,8 +739,12 @@ class TestWarnIfDestinationStorageLocationDiffers:
             operation="copy",
             synapse_client=self.syn,
         )
-        # AND the folder or project is retrieved
+        # AND the folder or project is retrieved, and its upload destination
+        # looked up
         assert [instance.id for instance in instances] == [SYN_123]
+        mocked_lookup.assert_awaited_once_with(
+            entity_id=SYN_123, synapse_client=self.syn
+        )
 
     @pytest.mark.parametrize(
         "entity, concrete_type",
@@ -803,11 +784,7 @@ class TestWarnIfDestinationStorageLocationDiffers:
             ),
             patch.object(type(entity), "get_async", get_async),
             patch(DATA_LOOKUP_PATCH, new_callable=AsyncMock) as mocked_data_lookup,
-            patch.object(
-                UploadDestinationMixin,
-                "get_upload_destination_async",
-                new_callable=AsyncMock,
-            ) as mocked_upload_destination,
+            patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_upload_destination,
             patch(WARN_PATCH, new_callable=AsyncMock) as mocked_warn,
         ):
             # WHEN I check a "move" to its current parent
@@ -839,9 +816,6 @@ class TestWarnIfDestinationStorageLocationDiffers:
                 return_value=EntityHeader(id=SYN_123, type=concrete_type),
             ),
             patch.object(container_class, "get_async", get_async),
-            patch.object(
-                container_class, "get_upload_destination_async", new_callable=AsyncMock
-            ) as mocked_current,
             patch(CHECK_PATCH, new_callable=AsyncMock) as mocked_destination,
         ):
             # WHEN I check it
@@ -856,7 +830,6 @@ class TestWarnIfDestinationStorageLocationDiffers:
         # THEN the folder or project isn't retrieved, and no storage location is
         # looked up
         assert instances == []
-        mocked_current.assert_not_awaited()
         mocked_destination.assert_not_awaited()
 
     @pytest.mark.parametrize(

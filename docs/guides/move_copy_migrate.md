@@ -299,7 +299,7 @@ new copy keeps working if the original is deleted.
 - [File.copy][synapseclient.models.File.copy]
 - [Folder][folder-reference-sync]
 - [Project][project-reference-sync]
-- [Project.get_upload_destination][synapseclient.models.Project.get_upload_destination]
+- [Project.get_project_setting][synapseclient.models.Project.get_project_setting]
 - [syn.login][synapseclient.Synapse.login]
 - [Custom Storage Locations Documentation](https://help.synapse.org/docs/Custom-Storage-Locations.2048327803.html)
 

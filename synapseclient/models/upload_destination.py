@@ -80,8 +80,8 @@ class UploadDestination(EnumCoercionMixin):
 
     Represents
     <https://rest-docs.synapse.org/rest/org/sagebionetworks/repo/model/file/UploadDestination.html>.
-    `get_upload_destination` on a File, RecordSet, Folder, or Project returns the
-    subclass that matches the destination's type:
+    `get_upload_destination` on a File or RecordSet returns the subclass that
+    matches the destination's type:
 
     - [S3UploadDestination][synapseclient.models.S3UploadDestination]
     - [ExternalS3UploadDestination][synapseclient.models.ExternalS3UploadDestination]
@@ -104,17 +104,17 @@ class UploadDestination(EnumCoercionMixin):
         project_storage_location_usage: Represent the current size and limits for a
             single project storage location.
 
-    Example: Check where a folder uploads to
+    Example: Check where a file's folder uploads to
         &nbsp;
         Print the storage location ID, and the bucket when the destination is an
         external S3 bucket.
         ```python
         import synapseclient
-        from synapseclient.models import ExternalS3UploadDestination, Folder
+        from synapseclient.models import ExternalS3UploadDestination, File
 
         syn = synapseclient.login()
 
-        destination = Folder(id="syn123").get_upload_destination()
+        destination = File(id="syn123", download_file=False).get_upload_destination()
         print(destination.storage_location_id)
         if isinstance(destination, ExternalS3UploadDestination):
             print(destination.bucket)

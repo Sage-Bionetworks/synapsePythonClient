@@ -37,7 +37,7 @@ UPLOAD_DESTINATION = {
     "storageLocationId": 12345,
     "uploadType": "S3",
 }
-ENTITY_CLASSES = [File, Folder, Project, RecordSet]
+ENTITY_CLASSES = [File, RecordSet]
 COMMON_FIELDS = {
     "storageLocationId": 12345,
     "banner": "Uploading to the lab bucket",
@@ -81,6 +81,13 @@ class TestGetUploadDestination:
                 await entity.get_upload_destination_async(synapse_client=self.syn)
 
         mocked_get.assert_not_awaited()
+
+    @pytest.mark.parametrize("entity_class", [Folder, Project])
+    async def test_not_on_folder_or_project(self, entity_class) -> None:
+        # THEN folders and projects have neither the async method nor its sync
+        # counterpart
+        assert not hasattr(entity_class, "get_upload_destination_async")
+        assert not hasattr(entity_class, "get_upload_destination")
 
 
 class TestUploadDestinationFromDict:
