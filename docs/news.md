@@ -9,7 +9,6 @@ detailing some of the changes.
 the 4.x.x versions hidden behind optional feature flags or different import paths. Any
 breaking changes will not be included until v5.0.
 
-
 ## 4.16.0
 
 ## Highlights
