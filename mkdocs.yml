@@ -102,7 +102,6 @@ nav:
       - Wiki: reference/experimental/sync/wiki.md
       - FormGroup and Form: reference/experimental/sync/form.md
       - StorageLocation: reference/experimental/sync/storage_location.md
-      - UploadDestination: reference/experimental/upload_destination.md
       - Download List: reference/experimental/sync/download_list.md
       - Extensions:
           - Curator: reference/extensions/curator.md
