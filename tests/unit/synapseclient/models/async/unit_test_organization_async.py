@@ -9,6 +9,7 @@ from synapseclient import Synapse
 from synapseclient.models.mixins.json_schema import JSONSchemaVersionInfo
 from synapseclient.models.organization import (
     CreateSchemaRequest,
+    GetValidationSchemaRequest,
     JSONSchema,
     Organization,
     _check_org_name,
@@ -1150,6 +1151,61 @@ class TestJSONSchema:
         with pytest.raises(ValueError, match="must have a organization_name"):
             await schema.get_body_async(synapse_client=self.syn)
 
+    @pytest.mark.parametrize(
+        "version, expected_uri",
+        [(None, SCHEMA_URI), (VERSION, f"{SCHEMA_URI}-{VERSION}")],
+    )
+    async def test_get_validation_schema_async(
+        self, version: str, expected_uri: str
+    ) -> None:
+        # GIVEN a JSONSchema with name and organization_name
+        schema = JSONSchema(name=SCHEMA_NAME, organization_name=ORG_NAME)
+
+        validation_schema = {
+            "properties": {"name": {"$ref": "#/definitions/other.org-name-1.0.0"}},
+            "definitions": {"other.org-name-1.0.0": {"type": "string"}},
+        }
+
+        async def send_job(request, synapse_client):
+            # THEN the request should be for the schema's URI, versioned if asked
+            assert request.uri == expected_uri
+            assert synapse_client is self.syn
+            return request.fill_from_dict({"validationSchema": validation_schema})
+
+        # WHEN I call get_validation_schema_async
+        with patch.object(
+            GetValidationSchemaRequest,
+            "send_job_and_wait_async",
+            autospec=True,
+            side_effect=send_job,
+        ):
+            result = await schema.get_validation_schema_async(
+                version=version, synapse_client=self.syn
+            )
+
+        # THEN the result should be the validation schema
+        assert result == validation_schema
+
+    async def test_get_validation_schema_async_without_name_raises(self) -> None:
+        # GIVEN a JSONSchema without a name
+        schema = JSONSchema(organization_name=ORG_NAME)
+
+        # WHEN I call get_validation_schema_async
+        # THEN it should raise ValueError
+        with pytest.raises(ValueError, match="must have a name"):
+            await schema.get_validation_schema_async(synapse_client=self.syn)
+
+    async def test_get_validation_schema_async_with_bad_version_raises(self) -> None:
+        # GIVEN a JSONSchema with name and organization_name
+        schema = JSONSchema(name=SCHEMA_NAME, organization_name=ORG_NAME)
+
+        # WHEN I call get_validation_schema_async with a version that is not semantic
+        # THEN it should raise ValueError
+        with pytest.raises(ValueError, match="semantic version"):
+            await schema.get_validation_schema_async(
+                version="1.0", synapse_client=self.syn
+            )
+
 
 class TestJSONSchemaVersionInfo:
     """Tests for the JSONSchemaVersionInfo dataclass."""
@@ -1251,3 +1307,34 @@ class TestCreateSchemaRequest:
         assert request.new_version_info.organization_id == ORG_ID
         assert request.new_version_info.semantic_version == VERSION
         assert request.schema == {"$id": "validated", "type": "object"}
+
+
+class TestGetValidationSchemaRequest:
+    """Tests for the GetValidationSchemaRequest helper dataclass."""
+
+    def test_to_synapse_request(self) -> None:
+        # GIVEN a GetValidationSchemaRequest
+        request = GetValidationSchemaRequest(uri=f"{SCHEMA_URI}-{VERSION}")
+
+        # WHEN I convert it to a synapse request
+        result = request.to_synapse_request()
+
+        # THEN it should name the concrete type and the schema's $id
+        assert result == {
+            "concreteType": "org.sagebionetworks.repo.model.schema.GetValidationSchemaRequest",
+            "$id": f"{SCHEMA_URI}-{VERSION}",
+        }
+
+    def test_fill_from_dict(self) -> None:
+        # GIVEN a GetValidationSchemaRequest and an API response
+        request = GetValidationSchemaRequest(uri=SCHEMA_URI)
+        response = {
+            "concreteType": "org.sagebionetworks.repo.model.schema.GetValidationSchemaResponse",
+            "validationSchema": {"$id": "validated", "type": "object"},
+        }
+
+        # WHEN I fill from the response
+        request.fill_from_dict(response)
+
+        # THEN the validation schema should be populated
+        assert request.validation_schema == {"$id": "validated", "type": "object"}

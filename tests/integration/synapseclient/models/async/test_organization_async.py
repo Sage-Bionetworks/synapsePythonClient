@@ -378,6 +378,32 @@ class TestJSONSchema:
             "$id": f"https://repo-prod.prod.sagebase.org/repo/v1/schema/type/registered/{json_schema.organization_name}-{json_schema.name}-0.0.2",
         }
 
+    async def test_get_validation_schema(
+        self, json_schema: JSONSchema, module_organization: Organization
+    ) -> None:
+        # GIVEN a schema version that refers to another schema version
+        referenced = JSONSchema(create_test_entity_name(), module_organization.name)
+        await referenced.store_async(
+            schema_body={"type": "string"}, version="0.0.1", synapse_client=self.syn
+        )
+        ref = f"{referenced.uri}-0.0.1"
+        await json_schema.store_async(
+            schema_body={"properties": {"name": {"$ref": ref}}},
+            version="0.0.1",
+            synapse_client=self.syn,
+        )
+        try:
+            # WHEN getting its validation schema
+            schema = await json_schema.get_validation_schema_async(
+                version="0.0.1", synapse_client=self.syn
+            )
+            # THEN the referenced schema should be in its definitions
+            assert schema["properties"]["name"] == {"$ref": f"#/definitions/{ref}"}
+            assert schema["definitions"] == {ref: {"type": "string"}}
+        finally:
+            # The referring schema goes first, before the organization's cleanup
+            await json_schema.delete_async(synapse_client=self.syn)
+
 
 class TestCreateSchemaRequest:
     @pytest.fixture(autouse=True, scope="function")
